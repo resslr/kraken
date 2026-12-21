@@ -15,15 +15,15 @@ Constraints: user pinned "refined like an industrial swiss-army knife" after rej
 
 ## Direction contract
 
-THESIS: A password manager built like a precision multi-tool: compact, exact, every control a tool that does one job; refuses both the flat grey SaaS form and nostalgic skeuomorphic props.
+THESIS: A password manager in the Braun / Rams manner: quiet, neutral, exact; the only machined parts are the buttons and tool keys, and red appears as a single point.
 
-OWN-WORLD: Satin anodized aluminium ground with one committed anodized-red scale (the rail / header) separated from content by a thin steel liner edge. Hairline machined edges, 4px radii, minimal offset shadows. Archivo throughout, small tracked caps only for field labels; mono for secrets and fingerprints. Authored 1.5px-stroke SVG tool icons. Selection in graphite ink, destructive as quiet text.
+OWN-WORLD: Warm off-white ground (graphite in dark mode), three columns on one ground divided by 1px hairlines, no colour slabs or cards. Archivo in sentence case at small sizes; lowercase wordmark followed by one red dot. Machined steel-faced buttons and joined tool keys (kept from the previous build). Mono only for secrets and fingerprints. Selection is a faint warm tint; the active persona carries a small graphite dot.
 
-STORY: The visitor finds a login, copies it with a tool button that confirms, and locks; personas read as the knife's layers.
+STORY: The visitor finds a login, copies it with a tool key that confirms with a check, and locks; nothing on screen competes with that.
 
-FIRST VIEWPORT: Unlocked page: red scale rail (wordmark, personas, identity) | steel liner | list pane with search, New item, Lock | editor with tool groups attached to fields. Locked: one compact card, red scale on its left holding the wordmark, password field and Unlock on the right.
+FIRST VIEWPORT: Unlocked page: neutral rail (wordmark, personas with dot indicator, New persona, Trash, identity at foot) | hairline | list pane with search, New item, Lock | open editor: title, persona line, label-column field rows on hairlines, Save and Move to trash. Locked: a 400px column with wordmark and hairline, heading, field, Unlock.
 
-FORM: Industrial multi-tool, user-pinned (#1); the roll was not used because a user pin beats the roll. seed:115e1d39a9c36f93
+FORM: Braun / Rams quiet, user-pinned 2026-12-21 (replaces the industrial multi-tool world except its buttons). seed:115e1d39a9c36f93
 
 Signature interaction: selecting an item pivots its copy tools out from the row edge like blades opening (180ms, transform-origin at a pivot; none under reduced motion); copy tools confirm with a check.
 

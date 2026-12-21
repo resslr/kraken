@@ -99,7 +99,7 @@ function paintMain({ status, personas, items, detail: current }: MainData): void
   const go = (patch: Partial<View>) => { Object.assign(view, patch); void render(); };
 
   const newPersona = h("input", { class: "rail-input", placeholder: "New persona", maxlength: "100", "aria-label": "New persona name" });
-  const personaForm = h("form", {}, newPersona);
+  const personaForm = h("form", { class: "rail-add" }, icon("plus"), newPersona);
   personaForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!newPersona.value.trim()) return;
@@ -172,7 +172,11 @@ function paintMain({ status, personas, items, detail: current }: MainData): void
 }
 
 function listRow(i: ItemSummary, active: boolean, select: () => void): HTMLElement {
-  const main = h("button", { class: "row-main", onclick: select, "aria-current": active ? "true" : false },
+  const onclick = (e: Event) => {
+    if ((e as UIEvent).detail === 0) pivotFor = i.id;
+    select();
+  };
+  const main = h("button", { class: "row-main", onclick, "aria-current": active ? "true" : false },
     h("strong", {}, i.title || "(untitled)"),
     h("span", { class: "muted" }, i.username || i.urls[0] || ""));
   const li = h("li", { class: active ? "row active" : "row" }, main);

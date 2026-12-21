@@ -27,6 +27,7 @@ Used inside the browser: a 360px toolbar popup for the quick job (find the login
 ## Brand Commitments
 - Name: Kraken.
 - Visual direction pinned by the user (2026-12-20, replacing an earlier vault-hardware skeuomorphism they rejected as "vibecoded nostalgiaslop"): refined like an industrial Swiss-army knife. Precision, compactness, every control a well-made tool; no literal props (vault doors, screws, pinstripe metal). Never use a real knife maker's marks (cross, shield, brand red-and-cross combinations).
+- Visual direction re-pinned by the user (2026-12-21): the multi-tool build's buttons and tool keys were kept ("i like the buttons"), everything else rejected as lacking taste. Direction is now Braun / Dieter Rams quiet: warm neutral ground, hairlines instead of boxes and colour slabs, small sentence-case type, generous space, red only as a single point (the wordmark dot, the primary button, errors). No large red surfaces.
 
 ## Evidence on Hand
 No logo, icons, screenshots, testimonials, users, or audits exist. Do not invent customers, audit claims, or security certifications.

@@ -4,445 +4,388 @@
   "title": "Design System: Kraken",
   "extensions": {
     "colorMeta": {
-      "scale": {
+      "accent": {
         "role": "primary",
-        "displayName": "Anodized Scale Red",
-        "canonical": "#ab1f2a",
+        "displayName": "Signal Red",
+        "canonical": "#b3232d",
         "tonalRamp": [
           "#4e0007",
-          "#7a151d",
+          "#84161e",
           "#8c1922",
-          "#9c1c26",
           "#ab1f2a",
+          "#b3232d",
           "#be2a35",
-          "#ee807c",
+          "#ea5a63",
           "#ffd9d3"
-        ]
-      },
-      "scale-hi": {
-        "role": "primary",
-        "displayName": "Scale Highlight",
-        "canonical": "#be2a35",
-        "tonalRamp": [
-          "#4e0007",
-          "#7a151d",
-          "#8c1922",
-          "#9c1c26",
-          "#ab1f2a",
-          "#be2a35",
-          "#ee807c",
-          "#ffd9d3"
-        ]
-      },
-      "scale-lo": {
-        "role": "primary",
-        "displayName": "Scale Shadow",
-        "canonical": "#8c1922",
-        "tonalRamp": [
-          "#4e0007",
-          "#7a151d",
-          "#8c1922",
-          "#9c1c26",
-          "#ab1f2a",
-          "#be2a35",
-          "#ee807c",
-          "#ffd9d3"
-        ]
-      },
-      "on-scale-2": {
-        "role": "primary",
-        "displayName": "Etched White",
-        "canonical": "rgba(255, 255, 255, 0.88)"
-      },
-      "sel": {
-        "role": "secondary",
-        "displayName": "Graphite Ink",
-        "canonical": "#24292e",
-        "tonalRamp": [
-          "#090b0d",
-          "#222529",
-          "#3e4247",
-          "#5d6267",
-          "#7d8389",
-          "#a1a6ab",
-          "#c5cace",
-          "#eceff2"
         ]
       },
       "ground": {
         "role": "neutral",
-        "displayName": "Satin Ground",
-        "canonical": "#e6e7e8",
+        "displayName": "Warm Ground",
+        "canonical": "#f3f2ef",
         "tonalRamp": [
-          "#0b0b0b",
-          "#252525",
-          "#414243",
-          "#606162",
-          "#818283",
-          "#a4a5a6",
-          "#c8c9ca",
-          "#eeeeef"
+          "#121211",
+          "#1d1c1a",
+          "#45433f",
+          "#67645e",
+          "#a09d96",
+          "#c2bfb8",
+          "#e0ded9",
+          "#f3f2ef"
         ]
       },
       "panel": {
         "role": "neutral",
-        "displayName": "Panel",
-        "canonical": "#f6f6f5",
+        "displayName": "Paper Panel",
+        "canonical": "#f9f8f6",
         "tonalRamp": [
-          "#0b0b0b",
-          "#252525",
-          "#424241",
-          "#616160",
-          "#828281",
-          "#a5a5a4",
-          "#c9c9c8",
-          "#eeeeee"
+          "#121211",
+          "#1d1c1a",
+          "#45433f",
+          "#67645e",
+          "#a09d96",
+          "#c2bfb8",
+          "#e0ded9",
+          "#f3f2ef"
+        ]
+      },
+      "panel-sunk": {
+        "role": "neutral",
+        "displayName": "Sunk Panel",
+        "canonical": "#ebe9e5",
+        "tonalRamp": [
+          "#121211",
+          "#1d1c1a",
+          "#45433f",
+          "#67645e",
+          "#a09d96",
+          "#c2bfb8",
+          "#e0ded9",
+          "#f3f2ef"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#121211",
+          "#1d1c1a",
+          "#45433f",
+          "#67645e",
+          "#a09d96",
+          "#c2bfb8",
+          "#e0ded9",
+          "#f3f2ef"
         ]
       },
       "line": {
         "role": "neutral",
         "displayName": "Hairline",
-        "canonical": "#cdd0d3",
+        "canonical": "#e0ded9",
         "tonalRamp": [
-          "#0a0b0c",
-          "#242527",
-          "#404244",
-          "#5f6164",
-          "#808385",
-          "#a3a5a7",
-          "#c7c9cb",
-          "#edeff0"
+          "#121211",
+          "#1d1c1a",
+          "#45433f",
+          "#67645e",
+          "#a09d96",
+          "#c2bfb8",
+          "#e0ded9",
+          "#f3f2ef"
         ]
       },
       "line-strong": {
         "role": "neutral",
-        "displayName": "Machined Edge",
-        "canonical": "#a9aeb3",
+        "displayName": "Strong Hairline",
+        "canonical": "#c2bfb8",
         "tonalRamp": [
-          "#0a0b0d",
-          "#232528",
-          "#3f4246",
-          "#5e6266",
-          "#7e8387",
-          "#a2a5a9",
-          "#c6c9cd",
-          "#eceff1"
+          "#121211",
+          "#1d1c1a",
+          "#45433f",
+          "#67645e",
+          "#a09d96",
+          "#c2bfb8",
+          "#e0ded9",
+          "#f3f2ef"
         ]
       },
       "text": {
         "role": "neutral",
         "displayName": "Ink",
-        "canonical": "#15181b",
+        "canonical": "#1d1c1a",
         "tonalRamp": [
-          "#0a0b0d",
-          "#232527",
-          "#404245",
-          "#5e6265",
-          "#7f8386",
-          "#a2a5a9",
-          "#c7c9cc",
-          "#eceff1"
+          "#121211",
+          "#1d1c1a",
+          "#45433f",
+          "#67645e",
+          "#a09d96",
+          "#c2bfb8",
+          "#e0ded9",
+          "#f3f2ef"
         ]
       },
       "text-2": {
         "role": "neutral",
-        "displayName": "Graphite Secondary",
-        "canonical": "#50565d",
+        "displayName": "Secondary Ink",
+        "canonical": "#67645e",
         "tonalRamp": [
-          "#090b0e",
-          "#222529",
-          "#3e4248",
-          "#5c6268",
-          "#7d838a",
-          "#a0a6ac",
-          "#c5cacf",
-          "#ebeff3"
+          "#121211",
+          "#1d1c1a",
+          "#45433f",
+          "#67645e",
+          "#a09d96",
+          "#c2bfb8",
+          "#e0ded9",
+          "#f3f2ef"
+        ]
+      },
+      "sel": {
+        "role": "neutral",
+        "displayName": "Selection Tint",
+        "canonical": "#e7e5e0",
+        "tonalRamp": [
+          "#121211",
+          "#1d1c1a",
+          "#45433f",
+          "#67645e",
+          "#a09d96",
+          "#c2bfb8",
+          "#e0ded9",
+          "#f3f2ef"
+        ]
+      },
+      "done": {
+        "role": "neutral",
+        "displayName": "Done Green",
+        "canonical": "#1f7a45",
+        "tonalRamp": [
+          "#0d3a20",
+          "#165c33",
+          "#1f7a45",
+          "#2f9a5c",
+          "#5fd08f",
+          "#94e2b4",
+          "#c8f1d8",
+          "#ecfbf2"
+        ]
+      },
+      "scale": {
+        "role": "primary",
+        "displayName": "Button Scale Red (button token)",
+        "canonical": "#ab1f2a",
+        "tonalRamp": [
+          "#4e0007",
+          "#84161e",
+          "#8c1922",
+          "#ab1f2a",
+          "#b3232d",
+          "#be2a35",
+          "#ea5a63",
+          "#ffd9d3"
         ]
       },
       "steel": {
         "role": "neutral",
-        "displayName": "Steel",
-        "canonical": "#eceded",
+        "displayName": "Button Steel (button token)",
+        "canonical": "#efeeeb",
         "tonalRamp": [
-          "#0b0b0b",
-          "#252525",
-          "#414242",
-          "#606161",
-          "#828282",
-          "#a4a5a5",
-          "#c8c9c9",
-          "#eeeeee"
-        ]
-      },
-      "confirm": {
-        "role": "status",
-        "displayName": "Confirm Green",
-        "canonical": "#1f7a45"
-      },
-      "scale-dark": {
-        "role": "primary",
-        "displayName": "Anodized Scale Red (dark scheme)",
-        "tonalRamp": [
-          "#4e0007",
-          "#7a151d",
-          "#8c1922",
-          "#9c1c26",
-          "#ab1f2a",
-          "#be2a35",
-          "#ee807c",
-          "#ffd9d3"
-        ]
-      },
-      "scale-hi-dark": {
-        "role": "primary",
-        "displayName": "Anodized Scale Red (dark scheme)",
-        "tonalRamp": [
-          "#4e0007",
-          "#7a151d",
-          "#8c1922",
-          "#9c1c26",
-          "#ab1f2a",
-          "#be2a35",
-          "#ee807c",
-          "#ffd9d3"
-        ]
-      },
-      "scale-lo-dark": {
-        "role": "primary",
-        "displayName": "Anodized Scale Red (dark scheme)",
-        "tonalRamp": [
-          "#4e0007",
-          "#7a151d",
-          "#8c1922",
-          "#9c1c26",
-          "#ab1f2a",
-          "#be2a35",
-          "#ee807c",
-          "#ffd9d3"
+          "#232220",
+          "#2b2a28",
+          "#363532",
+          "#c2bfb8",
+          "#dcdad5",
+          "#efeeeb",
+          "#f9f8f6",
+          "#ffffff"
         ]
       }
     },
     "typographyMeta": {
-      "wordmark": {
-        "displayName": "Wordmark",
-        "purpose": "\"Kraken\" on the scale; uppercase, the only expanded text."
+      "display": {
+        "displayName": "Display",
+        "purpose": "Editable item title in the editor."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Item title input in the editor head."
+        "purpose": "Lock and setup heading."
       },
-      "title": {
-        "displayName": "Title",
-        "purpose": "Lock and setup card headings."
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "Lowercase 'kraken' followed by the red dot."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "All working text; row titles at 600."
+        "purpose": "All running UI text; weights 550/650 mark row titles and active state."
       },
       "caption": {
         "displayName": "Caption",
-        "purpose": "Secondary row lines, result counts, timestamps; sentence case."
+        "purpose": "Secondary row lines, popup state, history times."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Uppercase field labels only."
+        "purpose": "Field labels and counts in text-2."
       },
-      "secret": {
-        "displayName": "Secret",
-        "purpose": "Passwords, TOTP secrets, fingerprints (12.5px for code)."
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Secrets, TOTP input, identity fingerprint only."
       }
     },
     "shadows": [
       {
         "name": "edge",
-        "value": "inset 0 1px 0 rgba(255, 255, 255, 0.9)",
-        "purpose": "Top highlight on raised keys, tools, editor, card. Dark: 0.06 alpha."
+        "value": "inset 0 1px 0 rgba(255,255,255,0.9) / dark: rgba(255,255,255,0.05)",
+        "purpose": "Top highlight on buttons and tool keys."
       },
       {
         "name": "lift",
-        "value": "0 1px 2px rgba(21, 24, 27, 0.12)",
-        "purpose": "Resting raised controls and editor body. Dark: rgba(0,0,0,0.5)."
+        "value": "0 1px 2px rgba(29,28,26,0.1) / dark: rgba(0,0,0,0.5)",
+        "purpose": "1px lift under buttons at rest."
       },
       {
         "name": "well",
-        "value": "inset 0 1px 2px rgba(21, 24, 27, 0.08)",
-        "purpose": "Fields, pressed and disabled keys. Dark: rgba(0,0,0,0.4)."
-      },
-      {
-        "name": "plate-active",
-        "value": "inset 0 1px 0 rgba(255,255,255,0.9), 0 1px 3px rgba(0, 0, 0, 0.35)",
-        "purpose": "Active persona plate crossing the liner."
-      },
-      {
-        "name": "card",
-        "value": "inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 6px rgba(21, 24, 27, 0.08), 0 12px 32px rgba(21, 24, 27, 0.08)",
-        "purpose": "Lock and setup card only."
+        "value": "inset 0 1px 2px rgba(29,28,26,0.07) / dark: rgba(0,0,0,0.4)",
+        "purpose": "Pressed buttons and tool keys; field interiors."
       }
     ],
     "motion": [
       {
         "name": "pivot",
-        "value": "180ms cubic-bezier(0.2, 0.9, 0.25, 1)",
-        "purpose": "Copy tools rotating out of the selected row from -80deg; inner tool delayed 40ms; shared pin at group bottom-right."
-      },
-      {
-        "name": "plate",
-        "value": "160ms cubic-bezier(0.2, 0.9, 0.25, 1)",
-        "purpose": "Persona plate swinging across the liner."
+        "value": "200ms cubic-bezier(0.23, 1, 0.32, 1) from -35deg/0.2 opacity, second key +30ms; pointer selection only",
+        "purpose": "Active row's tool keys rotate out from the row's bottom-right corner."
       },
       {
         "name": "press",
-        "value": "80ms ease-out",
-        "purpose": "Key drop on :active."
-      },
-      {
-        "name": "tint",
-        "value": "120ms ease-out",
-        "purpose": "Background changes on keys and plates."
+        "value": "background-color 150ms ease, color 150ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); press scale(0.97)",
+        "purpose": "Button hover and 1px press."
       },
       {
         "name": "disclosure",
-        "value": "140ms ease-out",
-        "purpose": "Chevron rotation on disclosures."
+        "value": "transform 200ms cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "History chevron rotation."
       },
       {
-        "name": "copy-confirm",
-        "value": "1200ms",
-        "purpose": "How long a copy tool shows its check."
+        "name": "reduced",
+        "value": "animation and transition: none",
+        "purpose": "Under prefers-reduced-motion."
       }
     ],
     "breakpoints": [
       {
-        "name": "narrow",
+        "name": "single-column",
         "value": "900px"
       }
     ]
   },
   "components": [
     {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Machined steel-faced default button (kept from the previous build).",
+      "html": "<button class=\"ds-btn\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\"><path d=\"M6 11h12v10H6z\"/><path d=\"M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11\"/></svg>Lock</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 14px;border:1px solid var(--line-strong,#c2bfb8);border-radius:4px;background-color:var(--steel,#efeeeb);background-image:linear-gradient(180deg,rgba(255,255,255,.7),transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(29,28,26,.1);color:var(--text,#1d1c1a);font:500 14px Archivo,system-ui,sans-serif;cursor:pointer;transition:background-color 150ms ease,transform 160ms cubic-bezier(.23,1,.32,1)}.ds-btn:hover{background-color:var(--steel-lo,#dcdad5)}.ds-btn:active{transform:scale(.97);box-shadow:inset 0 1px 2px rgba(29,28,26,.07)}.ds-btn:focus-visible{outline:2px solid var(--focus,#1d1c1a);outline-offset:2px}.ds-icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}"
+    },
+    {
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Red machined key; one per region (New item, Save, Unlock).",
-      "html": "<button class=\"ds-btn ds-btn-primary\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14\"/><path d=\"M5 12h14\"/></svg>New item</button>",
-      "css": ":root{--face:'Archivo',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;--panel:#f6f6f5;--panel-sunk:#eeeeed;--field:#fff;--line:#cdd0d3;--line-strong:#a9aeb3;--text:#15181b;--text-2:#50565d;--sel:#24292e;--on-sel:#fff;--scale:#ab1f2a;--scale-hi:#be2a35;--scale-lo:#8c1922;--on-scale:#fff;--on-scale-2:rgba(255,255,255,.88);--steel-hi:#fff;--steel:#eceded;--steel-lo:#d5d8da;--edge:inset 0 1px 0 rgba(255,255,255,.9);--lift:0 1px 2px rgba(21,24,27,.12);--well:inset 0 1px 2px rgba(21,24,27,.08);--radius:4px;--focus:#24292e}.ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--radius);background:linear-gradient(180deg,var(--steel-hi),var(--steel));box-shadow:var(--edge),var(--lift);font:500 14px/1.45 var(--face);color:var(--text);cursor:pointer;transition:background-color 120ms ease-out,transform 80ms ease-out}.ds-btn:hover{background:var(--steel)}.ds-btn:active{transform:translateY(1px);box-shadow:var(--well)}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-btn-primary{border-color:var(--scale-lo);background:linear-gradient(180deg,var(--scale-hi),var(--scale));color:var(--on-scale);font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),var(--lift)}.ds-btn-primary:hover{background:var(--scale-hi)}"
-    },
-    {
-      "name": "Secondary Button",
-      "kind": "button",
-      "refersTo": "button-secondary",
-      "description": "Steel machined key for secondary actions (Lock).",
-      "html": "<button class=\"ds-btn\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 11h12v10H6z\"/><path d=\"M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11\"/></svg>Lock</button>",
-      "css": ":root{--face:'Archivo',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;--panel:#f6f6f5;--panel-sunk:#eeeeed;--field:#fff;--line:#cdd0d3;--line-strong:#a9aeb3;--text:#15181b;--text-2:#50565d;--sel:#24292e;--on-sel:#fff;--scale:#ab1f2a;--scale-hi:#be2a35;--scale-lo:#8c1922;--on-scale:#fff;--on-scale-2:rgba(255,255,255,.88);--steel-hi:#fff;--steel:#eceded;--steel-lo:#d5d8da;--edge:inset 0 1px 0 rgba(255,255,255,.9);--lift:0 1px 2px rgba(21,24,27,.12);--well:inset 0 1px 2px rgba(21,24,27,.08);--radius:4px;--focus:#24292e}.ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--radius);background:linear-gradient(180deg,var(--steel-hi),var(--steel));box-shadow:var(--edge),var(--lift);font:500 14px/1.45 var(--face);color:var(--text);cursor:pointer;transition:background-color 120ms ease-out,transform 80ms ease-out}.ds-btn:hover{background:var(--steel)}.ds-btn:active{transform:translateY(1px);box-shadow:var(--well)}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"
+      "description": "Red scale button; one per region.",
+      "html": "<button class=\"ds-btn-primary\">Save</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;min-height:34px;padding:0 14px;border:1px solid var(--scale-lo,#8c1922);border-radius:4px;background-color:var(--scale,#ab1f2a);background-image:linear-gradient(180deg,rgba(255,255,255,.1),transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(29,28,26,.1);color:var(--on-scale,#fff);font:600 14px Archivo,system-ui,sans-serif;cursor:pointer;transition:background-color 150ms ease,transform 160ms cubic-bezier(.23,1,.32,1)}.ds-btn-primary:hover{background-color:var(--scale-hi,#be2a35)}.ds-btn-primary:active{transform:scale(.97)}.ds-btn-primary:focus-visible{outline:2px solid var(--focus,#1d1c1a);outline-offset:2px}"
     },
     {
       "name": "Quiet Button",
       "kind": "button",
       "refersTo": "button-quiet",
-      "description": "Borderless graphite text button; carries destructive actions.",
-      "html": "<button class=\"ds-btn ds-btn-quiet\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 6.5h16\"/><path d=\"M9 6.5V4h6v2.5\"/><path d=\"M6.5 6.5l1 13.5h9l1-13.5\"/></svg>Move to trash</button>",
-      "css": ":root{--face:'Archivo',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;--panel:#f6f6f5;--panel-sunk:#eeeeed;--field:#fff;--line:#cdd0d3;--line-strong:#a9aeb3;--text:#15181b;--text-2:#50565d;--sel:#24292e;--on-sel:#fff;--scale:#ab1f2a;--scale-hi:#be2a35;--scale-lo:#8c1922;--on-scale:#fff;--on-scale-2:rgba(255,255,255,.88);--steel-hi:#fff;--steel:#eceded;--steel-lo:#d5d8da;--edge:inset 0 1px 0 rgba(255,255,255,.9);--lift:0 1px 2px rgba(21,24,27,.12);--well:inset 0 1px 2px rgba(21,24,27,.08);--radius:4px;--focus:#24292e}.ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--radius);background:linear-gradient(180deg,var(--steel-hi),var(--steel));box-shadow:var(--edge),var(--lift);font:500 14px/1.45 var(--face);color:var(--text);cursor:pointer;transition:background-color 120ms ease-out,transform 80ms ease-out}.ds-btn:hover{background:var(--steel)}.ds-btn:active{transform:translateY(1px);box-shadow:var(--well)}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-btn-quiet{border-color:transparent;background:transparent;box-shadow:none;color:var(--text-2)}.ds-btn-quiet:hover{color:var(--text);background:var(--panel-sunk)}"
+      "description": "Transparent secondary action, e.g. Move to trash.",
+      "html": "<button class=\"ds-btn-quiet\">Move to trash</button>",
+      "css": ".ds-btn-quiet{min-height:34px;padding:0 14px;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--text-2,#67645e);font:500 14px Archivo,system-ui,sans-serif;cursor:pointer}.ds-btn-quiet:hover{background:var(--panel-sunk,#ebe9e5);color:var(--text,#1d1c1a)}.ds-btn-quiet:focus-visible{outline:2px solid var(--focus,#1d1c1a);outline-offset:2px}"
     },
     {
-      "name": "Field with Tool Group",
+      "name": "Field with tool keys",
       "kind": "input",
       "refersTo": "field-input",
-      "description": "Well input with a joined tool group attached to its right edge; mono for secrets.",
-      "html": "<div class=\"ds-fg\"><input class=\"ds-input ds-secret\" type=\"password\" value=\"correct-horse\" aria-label=\"Password\"><div class=\"ds-tools\"><button class=\"ds-tool\" aria-pressed=\"false\" aria-label=\"Show password\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z\"/><path d=\"M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z\"/></svg></button><button class=\"ds-tool done\" aria-label=\"Copied\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4.5 12.5l5 5 10-11\"/></svg></button></div></div>",
-      "css": ":root{--face:'Archivo',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;--panel:#f6f6f5;--panel-sunk:#eeeeed;--field:#fff;--line:#cdd0d3;--line-strong:#a9aeb3;--text:#15181b;--text-2:#50565d;--sel:#24292e;--on-sel:#fff;--scale:#ab1f2a;--scale-hi:#be2a35;--scale-lo:#8c1922;--on-scale:#fff;--on-scale-2:rgba(255,255,255,.88);--steel-hi:#fff;--steel:#eceded;--steel-lo:#d5d8da;--edge:inset 0 1px 0 rgba(255,255,255,.9);--lift:0 1px 2px rgba(21,24,27,.12);--well:inset 0 1px 2px rgba(21,24,27,.08);--radius:4px;--focus:#24292e}.ds-input{width:100%;min-height:34px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--field);box-shadow:var(--well);font:400 14px/1.45 var(--face);color:var(--text)}.ds-input::placeholder{color:var(--text-2);opacity:1}.ds-input:focus-visible{outline:2px solid var(--focus);outline-offset:-1px}.ds-tools{display:inline-flex}.ds-tool{display:inline-grid;place-items:center;width:34px;min-height:34px;border:1px solid var(--line-strong);background:linear-gradient(180deg,var(--steel-hi),var(--steel));box-shadow:var(--edge);color:var(--text-2);cursor:pointer}.ds-tool+.ds-tool{border-left:0}.ds-tool:first-child{border-radius:var(--radius) 0 0 var(--radius)}.ds-tool:last-child{border-radius:0 var(--radius) var(--radius) 0}.ds-tool:hover{color:var(--text);background:var(--steel)}.ds-tool:active{box-shadow:var(--well)}.ds-tool[aria-pressed=true]{color:var(--text);background:var(--steel-lo);box-shadow:var(--well)}.ds-tool.done{color:#1f7a45}.ds-tool:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-fg{display:flex;width:340px}.ds-fg>.ds-input{border-radius:var(--radius) 0 0 var(--radius);border-right:0;min-width:0}.ds-fg .ds-tool:first-child{border-radius:0}.ds-secret{font-family:var(--mono);font-size:13px}"
+      "description": "Field joined to square steel tool keys; copy confirms with a check.",
+      "html": "<div class=\"ds-group\"><input class=\"ds-input\" value=\"octo-kraken\"><button class=\"ds-tool\" aria-label=\"Copy\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\"><path d=\"M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1z\"/><path d=\"M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1\"/></svg></button><button class=\"ds-tool done\" aria-label=\"Copied\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\"><path d=\"M4.5 12.5l5 5 10-11\"/></svg></button></div>",
+      "css": ".ds-group{display:flex}.ds-input{flex:1;min-width:0;min-height:34px;padding:7px 10px;border:1px solid var(--line-strong,#c2bfb8);border-right:0;border-radius:4px 0 0 4px;background:var(--field,#fff);box-shadow:inset 0 1px 2px rgba(29,28,26,.07);color:var(--text,#1d1c1a);font:400 14px Archivo,system-ui,sans-serif}.ds-input:focus-visible{outline:2px solid var(--focus,#1d1c1a);outline-offset:-1px}.ds-tool{display:inline-grid;place-items:center;width:34px;min-height:34px;border:1px solid var(--line-strong,#c2bfb8);background-color:var(--steel,#efeeeb);background-image:linear-gradient(180deg,rgba(255,255,255,.7),transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.9);color:var(--text-2,#67645e);cursor:pointer}.ds-tool+.ds-tool{border-left:0}.ds-tool:last-child{border-radius:0 4px 4px 0}.ds-tool:hover{color:var(--text,#1d1c1a);background:var(--steel,#efeeeb)}.ds-tool:active{box-shadow:inset 0 1px 2px rgba(29,28,26,.07)}.ds-tool.done{color:#1f7a45}.ds-icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}"
     },
     {
-      "name": "Search Field",
-      "kind": "input",
-      "refersTo": "field-input",
-      "description": "Well input with an inset 16px search icon.",
-      "html": "<div class=\"ds-search\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z\"/><path d=\"M20 20l-4-4\"/></svg><input class=\"ds-input\" type=\"search\" placeholder=\"Search\" aria-label=\"Search\"></div>",
-      "css": ":root{--face:'Archivo',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;--panel:#f6f6f5;--panel-sunk:#eeeeed;--field:#fff;--line:#cdd0d3;--line-strong:#a9aeb3;--text:#15181b;--text-2:#50565d;--sel:#24292e;--on-sel:#fff;--scale:#ab1f2a;--scale-hi:#be2a35;--scale-lo:#8c1922;--on-scale:#fff;--on-scale-2:rgba(255,255,255,.88);--steel-hi:#fff;--steel:#eceded;--steel-lo:#d5d8da;--edge:inset 0 1px 0 rgba(255,255,255,.9);--lift:0 1px 2px rgba(21,24,27,.12);--well:inset 0 1px 2px rgba(21,24,27,.08);--radius:4px;--focus:#24292e}.ds-input{width:100%;min-height:34px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--field);box-shadow:var(--well);font:400 14px/1.45 var(--face);color:var(--text)}.ds-input::placeholder{color:var(--text-2);opacity:1}.ds-input:focus-visible{outline:2px solid var(--focus);outline-offset:-1px}.ds-search{position:relative;width:240px}.ds-search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-2);pointer-events:none}.ds-search .ds-input{padding-left:32px}"
-    },
-    {
-      "name": "Persona Plates",
+      "name": "Rail navigation",
       "kind": "nav",
-      "refersTo": "persona-plate",
-      "description": "Rail navigation: separate rounded-tip plates; the active one turns steel and widens 24px across the liner.",
-      "html": "<div class=\"ds-rail\"><ul class=\"ds-plates\"><li><button class=\"ds-plate\">All items</button></li><li class=\"on\"><button class=\"ds-plate active\" aria-current=\"true\">Personal<span class=\"ds-count\">3</span></button></li><li><button class=\"ds-plate\">Work<span class=\"ds-count\">2</span></button></li></ul></div>",
-      "css": ":root{--face:'Archivo',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;--panel:#f6f6f5;--panel-sunk:#eeeeed;--field:#fff;--line:#cdd0d3;--line-strong:#a9aeb3;--text:#15181b;--text-2:#50565d;--sel:#24292e;--on-sel:#fff;--scale:#ab1f2a;--scale-hi:#be2a35;--scale-lo:#8c1922;--on-scale:#fff;--on-scale-2:rgba(255,255,255,.88);--steel-hi:#fff;--steel:#eceded;--steel-lo:#d5d8da;--edge:inset 0 1px 0 rgba(255,255,255,.9);--lift:0 1px 2px rgba(21,24,27,.12);--well:inset 0 1px 2px rgba(21,24,27,.08);--radius:4px;--focus:#24292e}.ds-rail{width:232px;padding:18px 10px;background:linear-gradient(180deg,var(--scale-hi),var(--scale) 30%,var(--scale-lo));border-right:3px solid transparent;border-image:linear-gradient(180deg,#8e959c,#e9ebec 40%,#9aa1a8) 1;font:400 14px/1.45 var(--face)}.ds-plates{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}.ds-plates>li{margin-right:6px;border-radius:0 6px 6px 0;background:rgba(0,0,0,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 1px 0 rgba(0,0,0,.3)}.ds-plates>li.on{background:transparent;box-shadow:none}.ds-plate{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:0 10px;border:0;border-radius:0 6px 6px 0;background:transparent;color:var(--on-scale-2);font:inherit;text-align:left;cursor:pointer;transition:transform 160ms cubic-bezier(.2,.9,.25,1),background-color 120ms ease-out}.ds-plate:hover{background:rgba(0,0,0,.1);color:var(--on-scale)}.ds-plate.active{position:relative;width:calc(100% + 24px);transform:translateX(2px);background:linear-gradient(180deg,var(--steel-hi),var(--steel));color:var(--text);font-weight:600;box-shadow:var(--edge),0 1px 3px rgba(0,0,0,.35)}.ds-plate:focus-visible{outline:2px solid var(--on-scale);outline-offset:-2px}.ds-count{font-size:12px;font-variant-numeric:tabular-nums}.ds-plate.active .ds-count{color:var(--text-2)}"
+      "refersTo": "nav-item",
+      "description": "Quiet persona list; active item carries a graphite dot.",
+      "html": "<ul class=\"ds-nav\"><li><button class=\"ds-nav-item\">All items</button></li><li><button class=\"ds-nav-item active\">Personal<span class=\"ds-count\">3</span></button></li><li><button class=\"ds-nav-item\">Work<span class=\"ds-count\">2</span></button></li></ul>",
+      "css": ".ds-nav{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1px;width:196px}.ds-nav-item{width:100%;display:flex;align-items:center;gap:10px;min-height:32px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:var(--text-2,#67645e);font:400 14px Archivo,system-ui,sans-serif;text-align:left;cursor:pointer}.ds-nav-item::before{content:'';width:5px;height:5px;border-radius:50%;background:transparent}.ds-nav-item:hover{color:var(--text,#1d1c1a);background:var(--panel-sunk,#ebe9e5)}.ds-nav-item.active{color:var(--text,#1d1c1a);font-weight:550}.ds-nav-item.active::before{background:var(--text,#1d1c1a)}.ds-nav-item:focus-visible{outline:2px solid var(--focus,#1d1c1a);outline-offset:2px}.ds-count{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-2,#67645e);font-weight:400}"
     },
     {
-      "name": "Selected Row with Pivot Tools",
+      "name": "List row",
       "kind": "custom",
       "refersTo": "list-row-active",
-      "description": "Graphite selected row; copy tools pivot out on a shared pin (180ms).",
-      "html": "<ul class=\"ds-list\"><li class=\"ds-row\"><div class=\"ds-main\"><strong>Proton Mail</strong><span>kraken@proton.me</span></div></li><li class=\"ds-row active\"><div class=\"ds-main\"><strong>GitHub</strong><span>octo-kraken</span></div><div class=\"ds-tools ds-pivot\"><button class=\"ds-tool\" aria-label=\"Copy username\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z\"/><path d=\"M4.5 21a7.5 7.5 0 0 1 15 0\"/></svg></button><button class=\"ds-tool\" aria-label=\"Copy password\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 11.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z\"/><path d=\"M11.2 12.8L20 4\"/><path d=\"M16.5 7.5l2.5 2.5\"/></svg></button></div></li></ul>",
-      "css": ":root{--face:'Archivo',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;--panel:#f6f6f5;--panel-sunk:#eeeeed;--field:#fff;--line:#cdd0d3;--line-strong:#a9aeb3;--text:#15181b;--text-2:#50565d;--sel:#24292e;--on-sel:#fff;--scale:#ab1f2a;--scale-hi:#be2a35;--scale-lo:#8c1922;--on-scale:#fff;--on-scale-2:rgba(255,255,255,.88);--steel-hi:#fff;--steel:#eceded;--steel-lo:#d5d8da;--edge:inset 0 1px 0 rgba(255,255,255,.9);--lift:0 1px 2px rgba(21,24,27,.12);--well:inset 0 1px 2px rgba(21,24,27,.08);--radius:4px;--focus:#24292e}.ds-tools{display:inline-flex}.ds-tool{display:inline-grid;place-items:center;width:34px;min-height:34px;border:1px solid var(--line-strong);background:linear-gradient(180deg,var(--steel-hi),var(--steel));box-shadow:var(--edge);color:var(--text-2);cursor:pointer}.ds-tool+.ds-tool{border-left:0}.ds-tool:first-child{border-radius:var(--radius) 0 0 var(--radius)}.ds-tool:last-child{border-radius:0 var(--radius) var(--radius) 0}.ds-tool:hover{color:var(--text);background:var(--steel)}.ds-tool:active{box-shadow:var(--well)}.ds-tool[aria-pressed=true]{color:var(--text);background:var(--steel-lo);box-shadow:var(--well)}.ds-tool.done{color:#1f7a45}.ds-tool:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-list{list-style:none;margin:0;padding:0;width:340px;background:var(--panel);font:400 14px/1.45 var(--face);color:var(--text)}.ds-row{display:flex;align-items:center;gap:8px;padding:0 8px 0 0;border-bottom:1px solid var(--line)}.ds-row:hover{background:var(--panel-sunk)}.ds-main{flex:1;display:flex;flex-direction:column;gap:1px;padding:9px 12px}.ds-main strong{font-weight:600}.ds-main span{font-size:12.5px;color:var(--text-2)}.ds-row.active{background:var(--sel);color:var(--on-sel);border-bottom-color:var(--sel)}.ds-row.active .ds-main span{color:inherit;opacity:.75}.ds-row .ds-tool{width:30px;min-height:30px}.ds-row.active .ds-tool{border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:var(--on-sel);box-shadow:none}.ds-pivot>.ds-tool{transform-origin:100% 100%;animation:ds-pivot 180ms cubic-bezier(.2,.9,.25,1) both}.ds-pivot>.ds-tool:not(:last-child){transform-origin:calc(100% + 30px) 100%;animation-delay:40ms}@keyframes ds-pivot{from{transform:rotate(-80deg);opacity:0}60%{opacity:1}to{transform:none;opacity:1}}@media (prefers-reduced-motion:reduce){.ds-pivot>.ds-tool{animation:none}}"
+      "description": "Two-line item row on hairlines; active row takes the warm selection tint.",
+      "html": "<ul class=\"ds-list\"><li class=\"ds-row\"><strong>Proton Mail</strong><span>kraken@proton.me</span></li><li class=\"ds-row active\"><strong>GitHub</strong><span>octo-kraken</span></li></ul>",
+      "css": ".ds-list{list-style:none;margin:0;padding:0;width:320px;background:var(--panel,#f9f8f6);font:400 14px/1.5 Archivo,system-ui,sans-serif;color:var(--text,#1d1c1a)}.ds-row{display:flex;flex-direction:column;gap:1px;padding:11px 16px;border-bottom:1px solid var(--line,#e0ded9);cursor:pointer}.ds-row strong{font-weight:550}.ds-row span{font-size:12.5px;color:var(--text-2,#67645e)}.ds-row:hover{background:var(--panel-sunk,#ebe9e5)}.ds-row.active{background:var(--sel,#e7e5e0)}.ds-row.active strong{font-weight:650}"
     },
     {
-      "name": "Scale Bar",
-      "kind": "nav",
-      "refersTo": "scale-bar",
-      "description": "Popup header: red scale with expanded wordmark, bar buttons, 2px steel liner below.",
-      "html": "<header class=\"ds-bar\"><span class=\"ds-wordmark\">Kraken</span><div><button class=\"ds-barbtn\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 11h12v10H6z\"/><path d=\"M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11\"/></svg>Lock</button></div></header>",
-      "css": ":root{--face:'Archivo',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;--panel:#f6f6f5;--panel-sunk:#eeeeed;--field:#fff;--line:#cdd0d3;--line-strong:#a9aeb3;--text:#15181b;--text-2:#50565d;--sel:#24292e;--on-sel:#fff;--scale:#ab1f2a;--scale-hi:#be2a35;--scale-lo:#8c1922;--on-scale:#fff;--on-scale-2:rgba(255,255,255,.88);--steel-hi:#fff;--steel:#eceded;--steel-lo:#d5d8da;--edge:inset 0 1px 0 rgba(255,255,255,.9);--lift:0 1px 2px rgba(21,24,27,.12);--well:inset 0 1px 2px rgba(21,24,27,.08);--radius:4px;--focus:#24292e}.ds-bar{display:flex;align-items:center;justify-content:space-between;width:360px;min-height:46px;padding:0 8px 0 14px;background:linear-gradient(180deg,var(--scale-hi),var(--scale));color:var(--on-scale);border-bottom:2px solid transparent;border-image:linear-gradient(90deg,#8e959c,#e9ebec 40%,#b5bbc0) 1;font-family:var(--face)}.ds-wordmark{font-weight:800;font-stretch:125%;font-size:15px;letter-spacing:.06em;text-transform:uppercase}.ds-barbtn{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border:0;border-radius:var(--radius);background:transparent;color:var(--on-scale);font:500 13px var(--face);cursor:pointer}.ds-barbtn:hover{background:rgba(0,0,0,.14)}.ds-barbtn:focus-visible{outline:2px solid var(--on-scale);outline-offset:2px}"
+      "name": "Wordmark",
+      "kind": "custom",
+      "refersTo": "wordmark",
+      "description": "Lowercase wordmark; the dot is the system's single red point.",
+      "html": "<span class=\"ds-wordmark\">kraken</span>",
+      "css": ".ds-wordmark{font:650 17px Archivo,system-ui,sans-serif;letter-spacing:-.02em;text-transform:lowercase;color:var(--text,#1d1c1a)}.ds-wordmark::after{content:'';display:inline-block;width:6px;height:6px;margin-left:3px;border-radius:50%;background:var(--accent,#b3232d)}"
     }
   ],
   "narrative": {
-    "northStar": "The Industrial Multi-Tool",
-    "overview": "Kraken is built like a precision multi-tool: compact, exact, every control a tool that does one job. One anodized-red scale (the vault rail, the popup bar, the left of the lock card) holds the wordmark and personas; a thin steel liner separates it from satin aluminium panels where the work happens. Controls are machined: hairline borders, 4px radii, a one-pixel top highlight and a one-pixel lift, sinking into a well when pressed. Density is high and quiet; the red is the only loud thing on screen.\n\nThe system replaces a rejected skeuomorphic vault-hardware world (vault doors, dials, screws, pinstripe or brushed-metal textures), which the user called nostalgia slop. Metal here is expressed through tone and edge (steel gradients, liners, inset highlights), never through photographic texture or literal props. It also refuses the flat grey SaaS form: the scale, the liner and the machined keys are what make it Kraken.\n\nLight and dark are both first-class, switched by `prefers-color-scheme`. Material never costs contrast: body text measures 14.1:1 on panel, and white at 0.88 alpha on the rail measures 4.86:1 (light) to 6.53:1 (dark).",
+    "northStar": "The Quiet Instrument",
+    "overview": "**Creative North Star: \"The Quiet Instrument\"**\n\nA password manager in the Braun / Rams manner: quiet, neutral, exact. A warm off-white ground (graphite in dark mode) carries everything; regions are separated by 1px hairlines, never by colour slabs, cards, or boxes. Type is Archivo, small and in sentence case. The only machined parts on screen are the buttons and the joined tool keys, kept from the previous build because the user liked them; everything around them stays flat and recessive so they read as the controls.\n\nRed is a point, not a surface: the dot after the lowercase wordmark, the primary button, and error text. Selection is a faint warm tint; the active persona carries a small graphite dot. Mono appears only where the content is machine material: secrets, fingerprints, TOTP input.\n\nConfirmed rejections: the vault-hardware skeuomorphism (rejected 2026-12-20 as nostalgia slop: vault doors, screws, pinstripe metal) and the red-rail \"industrial multi-tool\" world (rejected 2026-12-21 as lacking taste: red scale rail, steel liners, persona plates; only its buttons and tool keys survived).",
     "keyCharacteristics": [
-      "One anodized-red scale per surface, always meeting content across a steel liner.",
-      "Machined steel keys and tool groups that hang off fields and rows.",
-      "Graphite ink for selection; red never marks a selected row.",
-      "Archivo throughout, expanded only for the wordmark; JetBrains Mono only for secrets and fingerprints.",
-      "Authored 24px-grid, 1.5px-stroke SVG icons at 16px.",
-      "Copy tools pivot out of the selected row like blades and confirm with a check."
+      "One warm neutral ground; hairlines (1px) divide, nothing floats.",
+      "Red as a single point per region: wordmark dot, primary button, errors.",
+      "Machined steel-faced buttons and joined tool keys are the only raised objects.",
+      "Small sentence-case Archivo; mono only for secrets.",
+      "Light and dark from the same token names via `prefers-color-scheme`."
     ],
     "rules": [
       {
-        "name": "The One Scale Rule",
-        "body": "Red lives on the scale (rail, bar, card scale), primary buttons, text selection and error text. Panels, rows and borders are never red.",
+        "name": "The Single Point Rule",
+        "body": "Red appears as a point: the wordmark dot, the primary button, error text. No red rail, bar, slab, or large red surface.",
         "section": "colors"
       },
       {
-        "name": "The Steel Liner Rule",
-        "body": "Wherever the red scale meets content it does so across a steel liner (2px on the popup bar, 3px on the rail and lock card), on the right edge when the scale is vertical and the bottom edge when it is horizontal.",
+        "name": "The One Ground Rule",
+        "body": "Columns sit on the same ground and are divided by `line` hairlines. The list pane's `panel` is the only tonal step.",
         "section": "colors"
       },
       {
-        "name": "The Graphite Selection Rule",
-        "body": "Selection is graphite ink. Red marks the tool, never the item you are looking at.",
-        "section": "colors"
-      },
-      {
-        "name": "The Labels-Only Caps Rule",
-        "body": "Small tracked caps name a field. They are never used as headings, kickers or section intros.",
+        "name": "The Sentence Case Rule",
+        "body": "All UI text is sentence case; the wordmark alone is lowercase. No uppercase labels, no tracking-out.",
         "section": "typography"
       },
       {
-        "name": "The Mono-For-Secrets Rule",
-        "body": "JetBrains Mono appears only where the user reads characters, not words: secrets, fingerprints, codes.",
+        "name": "The Machine Text Rule",
+        "body": "Mono is reserved for values a machine produced or consumes (passwords, TOTP secrets, fingerprints).",
         "section": "typography"
       },
       {
-        "name": "The Machined Edge Rule",
-        "body": "A control is raised by one pixel and pressed by one pixel (`translateY(1px)` plus well). No hover lifts, no glows.",
+        "name": "The Only Raised Things Rule",
+        "body": "Buttons and tool keys are the only objects with lift. Panels, rows, nav, and the lock column never take a shadow.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "**Do** keep red to the scale, primary buttons, selection highlight and error text (The One Scale Rule).",
-      "**Do** separate scale from content with the steel liner (2-3px).",
-      "**Do** mark selection with graphite ink (`sel`), not red.",
-      "**Do** attach icon actions to their field or row as a joined tool group, each with an aria-label and title.",
-      "**Do** use authored 1.5px-stroke SVG icons on a 24px grid, rendered at 16px in `currentColor`.",
-      "**Do** hold secondary text on red at 0.88 white alpha or stronger (4.86:1 minimum measured).",
-      "**Do** use sentence case for captions, buttons and messages; small tracked caps for field labels only.",
-      "**Do** ship both colour schemes from the same custom properties."
+      "Do divide regions with 1px `line` hairlines on one ground.",
+      "Do keep red to the wordmark dot, the primary button, and errors.",
+      "Do use the steel and scale button tokens only on buttons and tool keys.",
+      "Do confirm copy actions by swapping the tool key's icon for a check.",
+      "Do keep `text-2` at or above its measured AA ratios on `ground` and `sel` when adjusting tints.",
+      "Do honour `prefers-reduced-motion` by removing all animation and transition."
     ],
     "donts": [
-      "**Don't** return to vault-hardware skeuomorphism: no vault doors, dials, screws, rivets, pinstripe or brushed-metal textures, no raster imagery.",
-      "**Don't** use a real knife maker's marks (cross, shield, red-and-cross combinations).",
-      "**Don't** colour destructive actions red; they are quiet text buttons.",
-      "**Don't** use mono for prose or labels, or expand Archivo beyond the wordmark.",
-      "**Don't** add hover lifts, glows or large diffuse shadows to controls; depth is one pixel up or down."
+      "Don't add cards, colour slabs, or shadowed panels; only buttons and tool keys are raised.",
+      "Don't build a red rail, red bar, steel liner, or persona plate (the rejected multi-tool world).",
+      "Don't use literal hardware props: vault doors, dials, screws, pinstripe or brushed metal (the rejected skeuomorphism).",
+      "Don't use uppercase or letter-spaced labels; sentence case only.",
+      "Don't use mono for prose, headings, or labels.",
+      "Don't use a real knife maker's marks (cross, shield, red-and-cross combinations)."
     ]
   }
 }

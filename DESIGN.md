@@ -1,303 +1,265 @@
 ---
 name: Kraken
-description: Post-quantum, local-first password manager; browser extension vault page and popup.
+description: Local-first post-quantum password manager; browser extension popup and vault page.
 colors:
+  ground: "#f3f2ef"
+  panel: "#f9f8f6"
+  panel-sunk: "#ebe9e5"
+  field: "#ffffff"
+  line: "#e0ded9"
+  line-strong: "#c2bfb8"
+  text: "#1d1c1a"
+  text-2: "#67645e"
+  sel: "#e7e5e0"
+  accent: "#b3232d"
+  focus: "#1d1c1a"
+  done: "#1f7a45"
+  ground-dark: "#181817"
+  panel-dark: "#1d1d1c"
+  panel-sunk-dark: "#222220"
+  field-dark: "#121211"
+  line-dark: "#2c2b29"
+  line-strong-dark: "#45433f"
+  text-dark: "#ecebe7"
+  text-2-dark: "#a09d96"
+  sel-dark: "#2a2927"
+  accent-dark: "#ea5a63"
+  done-dark: "#5fd08f"
   scale: "#ab1f2a"
   scale-hi: "#be2a35"
   scale-lo: "#8c1922"
   on-scale: "#ffffff"
-  on-scale-2: "rgba(255, 255, 255, 0.88)"
-  sel: "#24292e"
-  on-sel: "#ffffff"
-  focus: "#24292e"
-  ground: "#e6e7e8"
-  panel: "#f6f6f5"
-  panel-sunk: "#eeeeed"
-  field: "#ffffff"
-  line: "#cdd0d3"
-  line-strong: "#a9aeb3"
-  text: "#15181b"
-  text-2: "#50565d"
   steel-hi: "#ffffff"
-  steel: "#eceded"
-  steel-lo: "#d5d8da"
-  confirm: "#1f7a45"
-  scale-dark: "#9c1c26"
-  scale-hi-dark: "#b0252f"
-  scale-lo-dark: "#7a151d"
-  sel-dark: "#e6e8ea"
-  on-sel-dark: "#15181b"
-  focus-dark: "#d9dcdf"
-  ground-dark: "#121416"
-  panel-dark: "#1a1d20"
-  panel-sunk-dark: "#16181b"
-  field-dark: "#101214"
-  line-dark: "#2d3135"
-  line-strong-dark: "#464c52"
-  text-dark: "#eceeef"
-  text-2-dark: "#a2a9b0"
-  steel-hi-dark: "#3b4045"
-  steel-dark: "#2b2f33"
-  steel-lo-dark: "#23272a"
-  confirm-dark: "#5fd08f"
-  error-dark: "#f07a7f"
+  steel: "#efeeeb"
+  steel-lo: "#dcdad5"
+  scale-dark: "#a52029"
+  scale-hi-dark: "#b72a33"
+  scale-lo-dark: "#84161e"
+  steel-hi-dark: "#363532"
+  steel-dark: "#2b2a28"
+  steel-lo-dark: "#232220"
 typography:
-  wordmark:
+  display:
     fontFamily: "Archivo, system-ui, sans-serif"
-    fontSize: "15px"
-    fontWeight: 800
-    letterSpacing: "0.06em"
-    fontVariation: "'wdth' 125"
+    fontSize: "26px"
+    fontWeight: 500
+    letterSpacing: "-0.02em"
   headline:
     fontFamily: "Archivo, system-ui, sans-serif"
     fontSize: "22px"
-    fontWeight: 600
-    letterSpacing: "-0.01em"
-    fontVariation: "'wdth' 105"
-  title:
+    fontWeight: 500
+    letterSpacing: "-0.015em"
+  wordmark:
     fontFamily: "Archivo, system-ui, sans-serif"
-    fontSize: "20px"
-    fontWeight: 600
-    letterSpacing: "-0.01em"
+    fontSize: "17px"
+    fontWeight: 650
+    letterSpacing: "-0.02em"
   body:
     fontFamily: "Archivo, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
-    lineHeight: 1.45
+    lineHeight: 1.5
   caption:
     fontFamily: "Archivo, system-ui, sans-serif"
     fontSize: "12.5px"
     fontWeight: 400
   label:
     fontFamily: "Archivo, system-ui, sans-serif"
-    fontSize: "11px"
-    fontWeight: 600
-    letterSpacing: "0.09em"
-  secret:
+    fontSize: "12px"
+    fontWeight: 450
+  mono:
     fontFamily: "JetBrains Mono, ui-monospace, monospace"
     fontSize: "13px"
     fontWeight: 400
 rounded:
-  sm: "4px"
-  md: "6px"
+  radius: "4px"
+  dot: "50%"
 spacing:
+  2xs: "4px"
   xs: "6px"
   sm: "8px"
-  md: "10px"
-  lg: "12px"
-  xl: "14px"
-  2xl: "20px"
-  3xl: "32px"
+  md: "12px"
+  lg: "16px"
+  xl: "28px"
+  2xl: "48px"
 components:
+  button:
+    backgroundColor: "{colors.steel}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.radius}"
+    padding: "0 14px"
+    height: "34px"
   button-primary:
     backgroundColor: "{colors.scale}"
     textColor: "{colors.on-scale}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.radius}"
     padding: "0 14px"
     height: "34px"
   button-primary-hover:
     backgroundColor: "{colors.scale-hi}"
-  button-secondary:
-    backgroundColor: "{colors.steel}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.sm}"
-    padding: "0 14px"
-    height: "34px"
   button-quiet:
+    backgroundColor: "transparent"
     textColor: "{colors.text-2}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.radius}"
     padding: "0 14px"
     height: "34px"
   button-quiet-hover:
     backgroundColor: "{colors.panel-sunk}"
     textColor: "{colors.text}"
-  tool:
+  tool-key:
     backgroundColor: "{colors.steel}"
     textColor: "{colors.text-2}"
-    size: "34px"
-  tool-pressed:
+    rounded: "{rounded.radius}"
+    width: "34px"
+    height: "34px"
+  tool-key-pressed:
     backgroundColor: "{colors.steel-lo}"
     textColor: "{colors.text}"
   field-input:
     backgroundColor: "{colors.field}"
     textColor: "{colors.text}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.radius}"
     padding: "7px 10px"
     height: "34px"
+  nav-item:
+    backgroundColor: "transparent"
+    textColor: "{colors.text-2}"
+    rounded: "{rounded.radius}"
+    padding: "0 10px"
+    height: "32px"
   list-row-active:
     backgroundColor: "{colors.sel}"
-    textColor: "{colors.on-sel}"
-  persona-plate:
-    textColor: "{colors.on-scale-2}"
-    rounded: "{rounded.md}"
-    padding: "0 10px"
-    height: "36px"
-  persona-plate-active:
-    backgroundColor: "{colors.steel}"
     textColor: "{colors.text}"
-  scale-bar:
-    backgroundColor: "{colors.scale}"
-    textColor: "{colors.on-scale}"
-    padding: "0 8px 0 14px"
-    height: "46px"
+    padding: "11px 16px"
 ---
 
 # Design System: Kraken
 
 ## Overview
 
-**Creative North Star: "The Industrial Multi-Tool"**
+**Creative North Star: "The Quiet Instrument"**
 
-Kraken is built like a precision multi-tool: compact, exact, every control a tool that does one job. One anodized-red scale (the vault rail, the popup bar, the left of the lock card) holds the wordmark and personas; a thin steel liner separates it from satin aluminium panels where the work happens. Controls are machined: hairline borders, 4px radii, a one-pixel top highlight and a one-pixel lift, sinking into a well when pressed. Density is high and quiet; the red is the only loud thing on screen.
+A password manager in the Braun / Rams manner: quiet, neutral, exact. A warm off-white ground (graphite in dark mode) carries everything; regions are separated by 1px hairlines, never by colour slabs, cards, or boxes. Type is Archivo, small and in sentence case. The only machined parts on screen are the buttons and the joined tool keys, kept from the previous build because the user liked them; everything around them stays flat and recessive so they read as the controls.
 
-The system replaces a rejected skeuomorphic vault-hardware world (vault doors, dials, screws, pinstripe or brushed-metal textures), which the user called nostalgia slop. Metal here is expressed through tone and edge (steel gradients, liners, inset highlights), never through photographic texture or literal props. It also refuses the flat grey SaaS form: the scale, the liner and the machined keys are what make it Kraken.
+Red is a point, not a surface: the dot after the lowercase wordmark, the primary button, and error text. Selection is a faint warm tint; the active persona carries a small graphite dot. Mono appears only where the content is machine material: secrets, fingerprints, TOTP input.
 
-Light and dark are both first-class, switched by `prefers-color-scheme`. Material never costs contrast: body text measures 14.1:1 on panel, and white at 0.88 alpha on the rail measures 4.86:1 (light) to 6.53:1 (dark).
+Confirmed rejections: the vault-hardware skeuomorphism (rejected 2026-12-20 as nostalgia slop: vault doors, screws, pinstripe metal) and the red-rail "industrial multi-tool" world (rejected 2026-12-21 as lacking taste: red scale rail, steel liners, persona plates; only its buttons and tool keys survived).
 
 **Key Characteristics:**
-- One anodized-red scale per surface, always meeting content across a steel liner.
-- Machined steel keys and tool groups that hang off fields and rows.
-- Graphite ink for selection; red never marks a selected row.
-- Archivo throughout, expanded only for the wordmark; JetBrains Mono only for secrets and fingerprints.
-- Authored 24px-grid, 1.5px-stroke SVG icons at 16px.
-- Copy tools pivot out of the selected row like blades and confirm with a check.
+- One warm neutral ground; hairlines (1px) divide, nothing floats.
+- Red as a single point per region: wordmark dot, primary button, errors.
+- Machined steel-faced buttons and joined tool keys are the only raised objects.
+- Small sentence-case Archivo; mono only for secrets.
+- Light and dark from the same token names via `prefers-color-scheme`.
 
 ## Colors
 
-Satin aluminium neutrals with a single anodized-red scale and graphite ink.
+Warm greys with one red; dark mode swaps the same roles to graphite. Every `-dark` key is the dark-scheme value of the token of the same base name.
 
 ### Primary
-- **Anodized Scale Red** (`scale`, highlight `scale-hi`, shadow `scale-lo`): the rail, popup header bar, lock-card scale, primary buttons and text selection. Rendered as a top-lit gradient (hi to base, base to lo on the tall rail). Dark mode deepens it (`scale-dark` family) so white text gains contrast.
-- **White on Scale** (`on-scale`) and **Etched White** (`on-scale-2`, 0.88 alpha): primary and secondary text on red. Secondary text never drops below 0.88 alpha.
-
-### Secondary
-- **Graphite Ink** (`sel`, text `on-sel`): the selected list row and the focus ring. Inverts to pale steel in dark mode (`sel-dark`, `focus-dark`).
+- **Signal Red** (`accent` / `accent-dark`): the wordmark dot, error text, and the selection tint (22% mix). Measured as text: 5.87:1 light, 5.2:1 dark.
 
 ### Neutral
-- **Satin Ground** (`ground`): the page behind panels.
-- **Panel** (`panel`) and **Sunk Panel** (`panel-sunk`): list pane, editor, popup body; sunk for the editor foot, row hover and disabled fields.
-- **Field White** (`field`): input wells, the brightest surface in light mode and the darkest in dark.
-- **Hairline** (`line`) and **Machined Edge** (`line-strong`): row dividers versus control borders and editor section rules.
-- **Ink** (`text`) and **Graphite Secondary** (`text-2`): body text versus labels, captions, placeholders and idle icons.
-- **Steel** (`steel-hi`, `steel`, `steel-lo`): faces of keys and tools (hi to base gradient) and the pressed state (`steel-lo`).
-- **Steel Liner**: a 2-3px gradient edge (`#8e959c` to `#e9ebec` to `#b5bbc0` in light) between red scale and content.
+- **Warm Ground** (`ground`): page and popup background, and the rail and detail columns.
+- **Paper Panel** (`panel`): the list pane only, a barely lighter column.
+- **Sunk Panel** (`panel-sunk`): hover wash on rows, nav items, quiet and bar buttons; disabled field fill.
+- **Field White** (`field`): input interiors.
+- **Hairline** (`line`): every region and row divider.
+- **Strong Hairline** (`line-strong`): borders on buttons, tool keys, fields; scrollbar thumb.
+- **Ink** (`text`): body text, active nav, focus ring (`focus`). Body contrast 15.2:1.
+- **Secondary Ink** (`text-2`): labels, captions, counts, icons, placeholders. 5.27:1 on ground light / 6.56:1 dark; 4.68:1 / 5.37:1 on the selected row.
+- **Selection Tint** (`sel`): background of the active list row.
+- **Done Green** (`done` / `done-dark`): the check a tool key shows after a successful copy. Nowhere else.
 
-### Status
-- **Confirm Green** (`confirm` / `confirm-dark`): only the copy tool's check, for 1200ms.
-- **Error**: `scale-hi` text in light, `error-dark` in dark. Destructive actions (Move to trash) are quiet graphite text, not red.
+### Button tokens
+`scale`, `scale-hi`, `scale-lo`, `on-scale`, `steel-hi`, `steel`, `steel-lo` (and their `-dark` values) exist only to face the kept buttons and tool keys: red scale for the primary button, steel for default buttons and tool keys. They are not surface colours; never use them for rails, bars, panels, or plates.
 
 ### Named Rules
-**The One Scale Rule.** Red lives on the scale (rail, bar, card scale), primary buttons, text selection and error text. Panels, rows and borders are never red.
+**The Single Point Rule.** Red appears as a point: the wordmark dot, the primary button, error text. No red rail, bar, slab, or large red surface.
 
-**The Steel Liner Rule.** Wherever the red scale meets content it does so across a steel liner (2px on the popup bar, 3px on the rail and lock card), on the right edge when the scale is vertical and the bottom edge when it is horizontal.
-
-**The Graphite Selection Rule.** Selection is graphite ink. Red marks the tool, never the item you are looking at.
+**The One Ground Rule.** Columns sit on the same ground and are divided by `line` hairlines. The list pane's `panel` is the only tonal step.
 
 ## Typography
 
-**Display Font:** Archivo variable (wdth 62-125%, wght 100-900), self-hosted, with system-ui fallback
+**Display Font:** Archivo (variable, self-hosted; system-ui fallback)
 **Body Font:** Archivo
-**Label/Mono Font:** JetBrains Mono 400/500, self-hosted, with ui-monospace fallback
+**Label/Mono Font:** JetBrains Mono 400/500, secrets and fingerprints only
 
-**Character:** A grotesque with a width axis, used narrow-to-normal for work and stretched wide only for the wordmark, like a stamped maker's mark; mono reads as engraved serial numbers.
+**Character:** A plain grotesque at small sizes with intermediate variable weights (450, 550, 650) doing the hierarchy work instead of size jumps.
 
 ### Hierarchy
-- **Wordmark** (800, 15px, 125% width, 0.06em, uppercase): "Kraken" on the scale. The only expanded text.
-- **Headline** (600, 22px, 105% width, -0.01em): the item title input in the editor head.
-- **Title** (600, 20px, -0.01em): lock and setup card headings.
-- **Body** (400, 14px, 1.45): everything else; row titles at 600.
-- **Caption** (400, 12.5px): secondary row lines, popup result count, history timestamps. Sentence case.
-- **Label** (600, 11px, 0.09em, uppercase): field labels only (Username, Password, Persona, Identity).
-- **Secret** (JetBrains Mono 400, 13px): password and TOTP inputs; fingerprints and history values at 12.5px.
-
-Counts and timestamps use tabular numerals.
+- **Display** (500, 26px, -0.02em): the item title in the editor, an inline editable input.
+- **Headline** (500, 22px, -0.015em): the lock and setup heading.
+- **Wordmark** (650, 17px, -0.02em, lowercase): "kraken" followed by the red dot.
+- **Body** (400, 14px, 1.5): everything else. Row titles 550, active row title 650, active nav 550.
+- **Caption** (400, 12.5px): secondary row lines, popup state, history, notes beside the wordmark.
+- **Label** (450, 12px): field labels in `text-2`; counts use tabular numerals.
+- **Mono** (400, 13px for secret inputs, 12px for `code`).
 
 ### Named Rules
-**The Labels-Only Caps Rule.** Small tracked caps name a field. They are never used as headings, kickers or section intros.
+**The Sentence Case Rule.** All UI text is sentence case; the wordmark alone is lowercase. No uppercase labels, no tracking-out.
 
-**The Mono-For-Secrets Rule.** JetBrains Mono appears only where the user reads characters, not words: secrets, fingerprints, codes.
+**The Machine Text Rule.** Mono is reserved for values a machine produced or consumes (passwords, TOTP secrets, fingerprints).
 
 ## Layout
 
-The vault page is a three-column grid: red rail (232px), list pane (300-360px), editor (fluid, editor capped at 760px, padded 24px 32px). The popup is a fixed 360px column: scale bar, then a 12px-padded body with search, caption and a list bleeding to the edges. Lock and setup are one centred card (max 560px) with a 148px red scale on the left.
+Vault page: a three-column grid (220px rail | 300-360px list pane | fluid detail), full viewport height, columns divided by hairlines. The detail column pads 36px 48px 56px and caps the editor at 680px. Editor fields are rows of a 120px label column and a field, each row closed by a hairline. Lock and setup: a single 400px column centred on the ground, wordmark and note above a hairline, then heading and form. Popup: 360px wide, 48px header with hairline, 14-16px body padding, list bleeding to the edges.
 
-Rhythm is tight: 6-14px inside controls and groups, 20px gutters in the editor, 32px only for the detail pane's outer padding. Rows are full-width with hairline dividers, not cards. The editor is a single machined body: head, labelled field rows on a 112px label column, foot.
+Rhythm runs 4 / 6 / 8 / 12 / 16 / 28 / 48px; 28px separates major groups (rail sections, editor blocks, lock card header).
 
-Below 900px everything stacks: the rail becomes a horizontal scale bar with a bottom liner, personas scroll in a row, the Identity panel collapses behind a bordered disclosure with a chevron, editor fields stack label over input, and the lock card puts its scale on top.
+At 900px and below, the grid collapses to one column: the rail becomes a wrapping top bar with nav scrolling horizontally and identity behind a disclosure; editor rows stack label over field; detail padding drops to 24px 16px 40px.
 
 ## Elevation & Depth
 
-Depth is machined, not floated. Raised parts carry a one-pixel inset top highlight (`edge`) and a one-pixel drop (`lift`); pressed parts lose both and sink into an inset `well`. Fields are always wells. Only two things rise further: the active persona plate (a 3px shadow as it crosses the liner) and the lock card (a soft two-layer shadow, its only appearance).
-
-### Shadow Vocabulary
-- **Edge** (`box-shadow: inset 0 1px 0 rgba(255,255,255,0.9)`; dark 0.06): top highlight on keys, tools, editor, card.
-- **Lift** (`box-shadow: 0 1px 2px rgba(21,24,27,0.12)`; dark `rgba(0,0,0,0.5)`): resting raised controls and the editor body.
-- **Well** (`box-shadow: inset 0 1px 2px rgba(21,24,27,0.08)`; dark 0.4 black): fields, pressed and disabled keys, pressed tools.
+Flat. The page has no shadows; structure is hairlines and one tonal step. Depth exists only on the kept controls: buttons and tool keys carry a top edge highlight and a 1px lift, and press into an inset well; fields sit as a shallow inset well. Values live in the sidecar.
 
 ### Named Rules
-**The Machined Edge Rule.** A control is raised by one pixel and pressed by one pixel (`translateY(1px)` plus well). No hover lifts, no glows.
+**The Only Raised Things Rule.** Buttons and tool keys are the only objects with lift. Panels, rows, nav, and the lock column never take a shadow.
 
 ## Shapes
 
-Corners are small and consistent: 4px on keys, tools, fields and narrow-layout persona chips; 6px on the larger bodies (editor, lock card) and on the rounded tips of persona plates, which are square on the rail side and rounded on the open side. Tools in a group share borders, so only the group's outer corners round; a tool group attached to a field squares the field's right edge so they read as one piece.
+One radius (4px) for buttons, tool keys, fields, nav items, and bar buttons. Joined tool keys share borders and round only their outer corners; a field followed by tool keys joins the same way. Circles appear only as dots: the 6px wordmark dot and the 5px active-nav dot. Icons are 16px stroked SVG line drawings (1.5px stroke, round caps).
 
 ## Components
 
 ### Buttons
-Machined keys, flat-faced.
-- **Shape:** 4px radius, 34px tall, 14px side padding, 16px icon with 7px gap.
-- **Primary:** red scale gradient, `scale-lo` border, white 600 text. One per region (New item, Save, Unlock, Create vault, Restore).
-- **Secondary:** steel gradient face with `line-strong` border, edge and lift (Lock).
-- **Quiet:** borderless graphite text; hover fills `panel-sunk`. Used for destructive actions (Move to trash).
-- **Hover / Active:** hover flattens the gradient to its base; active drops 1px into a well (80ms). Disabled shows the pressed state with a progress cursor.
-- **Bar buttons:** transparent text-and-icon buttons on the scale bar, darkening 14% on hover, white focus ring.
+Machined and flat-faced, kept from the previous build.
+- **Shape:** 4px radius, 34px tall, 1px `line-strong` border.
+- **Default:** vertical steel gradient (`steel-hi` to `steel`), edge highlight and lift; hover flattens to `steel`; active and disabled press down 1px into the well.
+- **Primary:** red scale gradient (`scale-hi` to `scale`), `scale-lo` border, white 600 text. One per region (New item, Save, Unlock, Create vault).
+- **Quiet:** transparent, `text-2`, no shadow; hover takes `panel-sunk` and `text`. For secondary destructive or dismissive actions (Move to trash).
+- **Bar button:** popup header variant, borderless 30px, `text-2` with icon.
 
-### Tools
-Compact square keys that hang off a field or row.
-- **Shape:** 34px square (30px in rows and history), steel face, `line-strong` border, idle icon in `text-2`.
-- **Groups:** adjacent tools share a border; the group rounds only its outer corners.
-- **Pressed toggle:** `aria-pressed` tools sit in `steel-lo` with a well (Show password).
-- **Copy confirmation:** icon swaps to a check in confirm green and the label reads "Copied" for 1200ms.
-- **In the active row:** translucent white face on graphite.
+### Tool keys
+Compact square keys (34px; 30px in rows and history) that hang off a field or row as a joined group. Steel face, `text-2` icon; pressed state (`aria-pressed`) sinks to `steel-lo` with the well. After a copy the key swaps its icon for a check in `done` green, then reverts.
 
 ### Inputs / Fields
-- **Style:** `field` fill, `line-strong` border, 4px radius, inset well, 7px 10px padding.
-- **Focus:** 2px solid focus-colour outline inset by 1px.
-- **Disabled:** `text-2` text on `panel-sunk`.
-- **Search:** 16px search icon inset 10px left; authored clear glyph. **Select:** authored chevron.
-- **Rail input (New persona):** dashed translucent white border on red, solid on focus.
+- **Style:** `field` fill, `line-strong` border, 4px radius, inset well, 34px.
+- **Focus:** 2px `focus` outline at -1px offset.
+- **Disabled:** `text-2` on `panel-sunk`.
+- Selects use a drawn chevron; search carries a 16px icon inset at 10px.
 
-### Navigation (persona plates)
-Personas read as the knife's layers.
-- **Plates:** separate 36px plates 3px apart, 6px rounded tips on the open side, a darker translucent fill with a highlight and a 1px dark drop, etched-white text with item counts.
-- **Active:** the plate turns to steel, widens 24px across the liner into the list pane, and takes ink text at 600 (160ms).
-- **Order:** All items, personas, New persona directly beneath, then Trash as a separate group; Identity (label, mono fingerprint, signed-commit count) pinned to the rail foot.
-- **Narrow:** plates become 4px-radius chips in a scrolling row; Trash separated by a hairline.
+### Navigation
+Rail items: 32px, transparent, `text-2`, 10px gap to a 5px dot slot. Hover takes `panel-sunk`. Active is `text` at 550 with a graphite dot; never red, never a filled bar. Counts sit right in tabular 12px. The "New persona" input is borderless until hover.
 
 ### List rows
-Full-width rows with hairline dividers, title at 600 over a caption line, ellipsised. Hover fills `panel-sunk`; the selected row is graphite ink with its copy tools attached at the right edge.
-
-### Editor body (signature)
-A single machined body (6px radius, edge and lift): head with the headline-size title and a Persona label, field rows with labels on a 112px column and tool groups attached to fields, and a sunk foot with actions right and error left. Password history sits beneath as a chevron disclosure.
-
-### Pivot tools (signature motion)
-When a row is selected its copy tools swing out from the row edge: both hinge on one shared pin at the group's bottom-right corner, rotating from -80deg over 180ms on `cubic-bezier(0.2, 0.9, 0.25, 1)`, the inner tool 40ms later. It plays once per selection. All animation and transition is removed under `prefers-reduced-motion`.
+Two-line rows (title 550, caption line) closed by hairlines. Hover `panel-sunk`; active `sel` with title at 650. When a row is selected with the pointer, its tool keys pivot out from the row's bottom-right corner (200ms, `--ease-out` = `cubic-bezier(0.23, 1, 0.32, 1)`, from -35deg at 0.2 opacity, second key 30ms later). Keyboard selection shows them without motion; no motion under reduced-motion.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep red to the scale, primary buttons, selection highlight and error text (The One Scale Rule).
-- **Do** separate scale from content with the steel liner (2-3px).
-- **Do** mark selection with graphite ink (`sel`), not red.
-- **Do** attach icon actions to their field or row as a joined tool group, each with an aria-label and title.
-- **Do** use authored 1.5px-stroke SVG icons on a 24px grid, rendered at 16px in `currentColor`.
-- **Do** hold secondary text on red at 0.88 white alpha or stronger (4.86:1 minimum measured).
-- **Do** use sentence case for captions, buttons and messages; small tracked caps for field labels only.
-- **Do** ship both colour schemes from the same custom properties.
+- **Do** divide regions with 1px `line` hairlines on one ground.
+- **Do** keep red to the wordmark dot, the primary button, and errors.
+- **Do** use the steel and scale button tokens only on buttons and tool keys.
+- **Do** confirm copy actions by swapping the tool key's icon for a check.
+- **Do** keep `text-2` at or above its measured AA ratios on `ground` and `sel` when adjusting tints.
+- **Do** honour `prefers-reduced-motion` by removing all animation and transition.
+- **Do** keep motion short and ease-out (`--ease-out`, under 300ms), never ease-in. Hover moves only `background-color`/`color` over 150ms (`--hover-dur`); the button sheen is a fixed overlay, because swapping gradients cannot interpolate and flashes. Press scales to 0.97 (160ms). Hover styles apply only under `(hover: hover) and (pointer: fine)`. Keyboard-initiated actions do not animate.
 
 ### Don't:
-- **Don't** return to vault-hardware skeuomorphism: no vault doors, dials, screws, rivets, pinstripe or brushed-metal textures, no raster imagery.
+- **Don't** add cards, colour slabs, or shadowed panels; only buttons and tool keys are raised.
+- **Don't** build a red rail, red bar, steel liner, or persona plate (the rejected multi-tool world).
+- **Don't** use literal hardware props: vault doors, dials, screws, pinstripe or brushed metal (the rejected skeuomorphism).
+- **Don't** use uppercase or letter-spaced labels; sentence case only.
+- **Don't** use mono for prose, headings, or labels.
 - **Don't** use a real knife maker's marks (cross, shield, red-and-cross combinations).
-- **Don't** colour destructive actions red; they are quiet text buttons.
-- **Don't** use mono for prose or labels, or expand Archivo beyond the wordmark.
-- **Don't** add hover lifts, glows or large diffuse shadows to controls; depth is one pixel up or down.
