@@ -6,7 +6,7 @@ Draft written from the code and docs on 2026-12-21. Not yet reviewed by an owner
 ## System
 Kraken is a local-first password manager (MIT, pre-alpha, unaudited). The Rust core (`crates/kraken-core`) holds the crypto, the vault file format and a hybrid-signed commit log. `crates/kraken-wasm` exposes it to a Chrome MV3 extension (`extension/`). The extension's service worker holds the unlocked session; the popup and the full-tab vault page talk to it by `chrome.runtime` messages.
 It runs only inside the user's browser profile; there is no server. The sync server, sharing and device enrollment are not built (README, ARCHITECTURE roadmap), so no code reaches the network.
-The manifest declares one content script (`content.js`, top frame of every http and https page), no `externally_connectable` and no `host_permissions`.
+The manifest declares two content scripts in the top frame of every http and https page (`content.js`, isolated, and `webauthn.js`, in the page's own world and untrusted), no `externally_connectable` and no `host_permissions`.
 One person uses one browser profile and one vault (assumed).
 Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` modules, `extension/dist` and `extension/src/wasm` (build output, gitignored), `.impeccable/`, `DESIGN.md`, `PRODUCT.md`.
 
@@ -34,6 +34,7 @@ Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` mod
 - W6 Two replicas that merge the same commits reach different state, or a concurrent same-field edit is lost instead of going to history. Where: S3. Why: ARCHITECTURE "Commit log".
 - W7 Script execution or markup injection in the popup or vault page from item or persona data. Where: S5. Why: extension pages hold the decrypted vault (assumed).
 - W9 A login filled or released without a user action, into a page it is not saved for, into a frame, or more than once per grant; or a typed login offered in another tab or on another site. Where: S1, S7. Why: ARCHITECTURE "Extension", Autofill and Saving a login.
+- W10 A passkey created or used without approval in Kraken's window, for a relying party the page's origin may not claim, or with the user-verified flag set when the master password was not checked. Where: S8. Why: ARCHITECTURE "Extension", Passkeys.
 - W8 A crafted vault file or commit that panics the wasm module, exhausts memory or hangs unlock. Where: S2, S3. Why: A5 (assumed).
 
 ## Not wanted
@@ -55,7 +56,7 @@ Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` mod
   Reason: known limitation, Roadmap item 7. Source: docs/ARCHITECTURE.md "Known limitations".
 - N10 A page reading a login the user chose to fill into it, or covering, removing or imitating the save prompt.
   Reason: accepted risk. Source: docs/ARCHITECTURE.md "Threat model", Not defended.
-- N9 The absence of a feature listed as not built (sync server, sharing, social recovery, TOTP codes, import, breach checks, Firefox support).
+- N9 The absence of a feature listed as not built (sync server, sharing, social recovery, breach checks, mobile apps).
   Reason: not built. Source: README.md "What works today"; docs/ARCHITECTURE.md Roadmap.
 
 ## Validation
@@ -140,6 +141,18 @@ Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` mod
   - I34 The save prompt acts only on trusted events, sits in a closed shadow root, and never contains the password. Enforced: `extension/src/content.ts` `banner`.
   - I35 Content scripts cannot read `chrome.storage.local` or `chrome.storage.session`. Enforced: `extension/src/background.ts` `setAccessLevel`; Chrome's default for session storage.
 - sinks: page input values, `Session.createItem`, `Session.updateItem`
+
+### S8 Passkeys, two-factor codes, import and backup
+- paths: `crates/kraken-core/src/passkey.rs`, `totp.rs`, `qr.rs`, `import.rs`, `vault.rs`; `extension/src/webauthn.ts`, `ceremonies.ts`, `passkey.ts`, `codes.ts`, `data.ts`, `background.ts`
+- reached by: P1 (passkey requests, QR images on a page), P6 (approval, scanning, files)
+- input: `PasskeyAsk` objects, screenshots and image files, `otpauth://` text, Bitwarden JSON, backup files
+- invariants:
+  - I36 The origin signed into client data comes from `sender.url`, and the relying party ID is that host or a parent that is not a public suffix. Enforced: `extension/src/background.ts` `passkey`; `crates/kraken-core/src/vault.rs` `relying_party`, called again in `create_passkey` and `use_passkey`.
+  - I37 A passkey is created or used only through `passkeyApprove`, which only an extension page can send; closing the window or leaving the page denies the request. Enforced: `extension/src/background.ts` `handle`; `extension/src/ceremonies.ts`.
+  - I38 The user-verified flag is set only after `verify_password` succeeds for that request. Enforced: `extension/src/background.ts` `handle` case `"passkeyApprove"`.
+  - I39 QR images are decoded only in an extension page's own wasm instance, never in the worker's. Enforced: `extension/src/codes.ts` `scan`.
+  - I40 A backup merges only into the vault with the same identity, after its password opens it. Enforced: `crates/kraken-core/src/vault.rs` `Vault::merge_backup`.
+- sinks: `Passkey::sign`, `Vault::persona_change`, `Vault::merge`
 
 ### S6 Build and dependencies
 - paths: `Cargo.toml`, `Cargo.lock`, `crates/*/Cargo.toml`, `extension/package.json`, `extension/bun.lock`, `extension/scripts/build.ts`, `extension/tsconfig.json`

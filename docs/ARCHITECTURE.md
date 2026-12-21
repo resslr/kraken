@@ -64,11 +64,15 @@ commit id    = SHA-256("kraken/v1/commit-id" || body)
 
 ## Extension
 
-- The service worker holds the unlocked session. The full message API is for extension pages only, checked by sender URL. The content script in a tab's top frame gets four narrow requests (`PageRequest`): report a submitted login, ask whether to offer saving it, answer that offer, and redeem a fill. The page address and tab always come from Chrome, never from the message.
+- The service worker holds the unlocked session. The full message API is for extension pages only, checked by sender URL. The content script in a tab's top frame gets a few narrow requests (`PageRequest`): report a submitted login, ask whether to offer saving it, answer that offer, redeem a fill, and start or cancel a passkey request. The page address and tab always come from Chrome, never from the message.
 - The content script runs on every http and https page. That is what lets Kraken notice a sign-in, and it is why Chrome warns that the extension can read data on all sites.
 - **Autofill** happens only when the user asks, with Fill in the popup or the keyboard shortcut, never on page load. Each request creates a single-use grant tied to one tab that expires after 10 seconds. The worker matches the page's address again before releasing one username and password. Hidden fields and frames are not filled, so logins inside an embedded frame need copy and paste.
 - **Saving a login.** A submitted login is held in the worker's memory, never written to disk unencrypted, until the user answers, another login replaces it, or the vault locks. It is offered for two minutes, only in the same tab and on the same registrable domain, once the page stops showing a password field. That is a guess at success, so a site that shows no password field after a failed login can trigger an offer. Nothing is captured while the vault is locked.
-- `chrome.storage.local` holds only the encrypted vault file, and content scripts are denied access to it.
+- **Two-factor codes** (RFC 6238 with SHA-1, SHA-256 or SHA-512, and Steam's variant) are computed in the Rust core. The popup scans a QR code from a screenshot of the visible tab, taken only when the user presses the button. The image is decoded in the popup's own wasm instance, apart from the one that holds the vault. Keeping the code beside the password means one unlocked vault holds both factors.
+- **Passkeys** are ES256 keys stored in the item, so they are encrypted, signed and merged like any other field. `webauthn.js` runs in the page and wraps `navigator.credentials`; it is as untrusted as the page. The worker takes the origin from Chrome, checks that the relying party ID is the page's host or a registrable parent, and needs approval in Kraken's own window. A page can open that window only after a user gesture. The user-verified flag is set only when the master password was just checked. Requests Kraken cannot serve go back to the browser, as do conditional (autofill) requests, security-key requests and requests inside frames. Attestation is `none` with an all-zero AAGUID. ES256 is not post-quantum. The site decides which signature schemes it accepts.
+- **Backup** is the encrypted vault file itself. Restoring into the same vault merges its commits. A backup of another vault is refused.
+- **Bitwarden import** reads the unencrypted JSON export. Whatever has no Kraken field (cards, identities, custom fields) goes into the notes. Attachments, favorites and the dates in password history are not kept.
+- `chrome.storage.local` holds only the encrypted vault file, and content scripts are denied access to it. Firefox has no way to deny them, so there a compromised content script could copy the encrypted file.
 - While unlocked, the account key is kept in `chrome.storage.session`. That storage is memory-backed, cleared when the browser exits, and unreadable by content scripts. It lets the session survive service-worker restarts.
 - Auto-lock happens after 15 minutes without vault activity (typing in the editor counts), and when the OS screen locks. Open vault tabs and popups replace their decrypted content with the unlock screen the moment the vault locks.
 - Copied passwords, TOTP secrets and earlier values are blanked from the clipboard 30 seconds later by an offscreen document, which needs the `clipboardWrite` permission. The clear is unconditional, so anything copied after them in that window is blanked too.
@@ -94,7 +98,7 @@ Not defended (yet or by design):
 - **Large signatures.** About 3.4 KB per commit (ML-DSA-65 is 3,309 bytes), and there is no log compaction or snapshotting yet.
 - **One identity per account.** All devices share it, so there are no per-device keys and no device revocation yet.
 - **Passwords in JavaScript.** Decrypted passwords pass through JS strings, which cannot be zeroized. The Rust core wipes decrypted items, keys and the Argon2 working memory when it drops them, but copies made by JSON encoding and in JS are out of its reach.
-- **Chrome only.** The extension targets Chrome MV3. Firefox needs `background.scripts` in place of the service worker.
+- **Firefox is untested.** `dist-firefox` replaces the service worker with a background page and drops the offscreen API.
 
 ## Roadmap
 
@@ -103,5 +107,5 @@ Not defended (yet or by design):
 3. Autofill inside login frames, with a check on both the frame and the page around it.
 4. Persona sharing: wrap the persona key to the recipient's X-Wing key.
 5. Social recovery: Shamir secret sharing of the account key.
-6. TOTP code generation, import from Bitwarden/1Password/CSV, and breach checks via HIBP k-anonymity.
+6. Import from 1Password and CSV, and breach checks via HIBP k-anonymity.
 7. Log compaction with signed snapshots.
