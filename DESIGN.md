@@ -141,13 +141,14 @@ components:
 
 A password manager in the Braun / Rams manner: quiet, neutral, exact. A warm off-white ground (graphite in dark mode) carries everything; regions are separated by 1px hairlines, never by colour slabs, cards, or boxes. Type is Archivo, small and in sentence case. The only machined parts on screen are the buttons and the joined tool keys, kept from the previous build because the user liked them; everything around them stays flat and recessive so they read as the controls.
 
-Red is a point, not a surface: the dot after the lowercase wordmark, the primary button, and error text. Selection is a faint warm tint; the active persona carries a small graphite dot. Mono appears only where the content is machine material: secrets, fingerprints, TOTP input.
+Red is a point, not a surface: the primary button and error text. Violet belongs to the logo alone. Selection is a faint warm tint; the active persona carries a small graphite dot. Mono appears only where the content is machine material: secrets, fingerprints, TOTP input.
 
 Confirmed rejections: the vault-hardware skeuomorphism (rejected 2026-12-20 as nostalgia slop: vault doors, screws, pinstripe metal) and the red-rail "industrial multi-tool" world (rejected 2026-12-21 as lacking taste: red scale rail, steel liners, persona plates; only its buttons and tool keys survived).
 
 **Key Characteristics:**
 - One warm neutral ground; hairlines (1px) divide, nothing floats.
-- Red as a single point per region: wordmark dot, primary button, errors.
+- Red as a single point per region: primary button, errors.
+- The violet tentacle logo beside the wordmark; violet appears nowhere else.
 - Machined steel-faced buttons and joined tool keys are the only raised objects.
 - Small sentence-case Archivo; mono only for secrets.
 - Light and dark from the same token names via `prefers-color-scheme`.
@@ -157,7 +158,7 @@ Confirmed rejections: the vault-hardware skeuomorphism (rejected 2026-12-20 as n
 Warm greys with one red; dark mode swaps the same roles to graphite. Every `-dark` key is the dark-scheme value of the token of the same base name.
 
 ### Primary
-- **Signal Red** (`accent` / `accent-dark`): the wordmark dot, error text, and the selection tint (22% mix). Measured as text: 5.87:1 light, 5.2:1 dark.
+- **Signal Red** (`accent` / `accent-dark`): the primary button, error text, and the selection tint (22% mix). Measured as text: 5.87:1 light, 5.2:1 dark.
 
 ### Neutral
 - **Warm Ground** (`ground`): page and popup background, and the rail and detail columns.
@@ -175,7 +176,7 @@ Warm greys with one red; dark mode swaps the same roles to graphite. Every `-dar
 `scale`, `scale-hi`, `scale-lo`, `on-scale`, `steel-hi`, `steel`, `steel-lo` (and their `-dark` values) exist only to face the kept buttons and tool keys: red scale for the primary button, steel for default buttons and tool keys. They are not surface colours; never use them for rails, bars, panels, or plates.
 
 ### Named Rules
-**The Single Point Rule.** Red appears as a point: the wordmark dot, the primary button, error text. No red rail, bar, slab, or large red surface.
+**The Single Point Rule.** Red appears as a point: the primary button, error text. No red rail, bar, slab, or large red surface.
 
 **The One Ground Rule.** Columns sit on the same ground and are divided by `line` hairlines. The list pane's `panel` is the only tonal step.
 
@@ -190,7 +191,7 @@ Warm greys with one red; dark mode swaps the same roles to graphite. Every `-dar
 ### Hierarchy
 - **Display** (500, 26px, -0.02em): the item title in the editor, an inline editable input.
 - **Headline** (500, 22px, -0.015em): the lock and setup heading.
-- **Wordmark** (650, 17px, -0.02em, lowercase): "kraken" followed by the red dot.
+- **Wordmark** (650, 17px, -0.02em, lowercase): the 24px logo, an 8px gap, then "kraken".
 - **Body** (400, 14px, 1.5): everything else. Row titles 550, active row title 650, active nav 550.
 - **Caption** (400, 12.5px): secondary row lines, popup state, history, notes beside the wordmark.
 - **Label** (450, 12px): field labels in `text-2`; counts use tabular numerals.
@@ -218,7 +219,7 @@ Flat. The page has no shadows; structure is hairlines and one tonal step. Depth 
 
 ## Shapes
 
-One radius (4px) for buttons, tool keys, fields, nav items, and bar buttons. Joined tool keys share borders and round only their outer corners; a field followed by tool keys joins the same way. Circles appear only as dots: the 6px wordmark dot and the 5px active-nav dot. Icons are 16px stroked SVG line drawings (1.5px stroke, round caps).
+One radius (4px) for buttons, tool keys, fields, nav items, and bar buttons. Joined tool keys share borders and round only their outer corners; a field followed by tool keys joins the same way. The only circle is the 5px active-nav dot. Icons are 16px stroked SVG line drawings (1.5px stroke, round caps).
 
 ## Components
 
@@ -256,7 +257,7 @@ Two-line rows (title 550, caption line) closed by hairlines. Hover `panel-sunk`;
 
 ### Do:
 - **Do** divide regions with 1px `line` hairlines on one ground.
-- **Do** keep red to the wordmark dot, the primary button, and errors.
+- **Do** keep red to the primary button and errors, and violet to the logo.
 - **Do** use the steel and scale button tokens only on buttons and tool keys.
 - **Do** confirm copy actions by swapping the tool key's icon for a check.
 - **Do** keep `text-2` at or above its measured AA ratios on `ground` and `sel` when adjusting tints.

@@ -17,7 +17,7 @@ Constraints: user pinned "refined like an industrial swiss-army knife" after rej
 
 THESIS: A password manager in the Braun / Rams manner: quiet, neutral, exact; the only machined parts are the buttons and tool keys, and red appears as a single point.
 
-OWN-WORLD: Warm off-white ground (graphite in dark mode), three columns on one ground divided by 1px hairlines, no colour slabs or cards. Archivo in sentence case at small sizes; lowercase wordmark followed by one red dot. Machined steel-faced buttons and joined tool keys (kept from the previous build). Mono only for secrets and fingerprints. Selection is a faint warm tint; the active persona carries a small graphite dot.
+OWN-WORLD: Warm off-white ground (graphite in dark mode), three columns on one ground divided by 1px hairlines, no colour slabs or cards. Archivo in sentence case at small sizes; violet logo beside the lowercase wordmark. Machined steel-faced buttons and joined tool keys (kept from the previous build). Mono only for secrets and fingerprints. Selection is a faint warm tint; the active persona carries a small graphite dot.
 
 STORY: The visitor finds a login, copies it with a tool key that confirms with a check, and locks; nothing on screen competes with that.
 

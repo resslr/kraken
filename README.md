@@ -1,3 +1,5 @@
+<img src="kraken.png" width="96" alt="Kraken logo: a tentacle curled around a key">
+
 # Kraken
 
 > **Status: pre-alpha.**

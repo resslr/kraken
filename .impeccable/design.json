@@ -211,7 +211,7 @@
       },
       "wordmark": {
         "displayName": "Wordmark",
-        "purpose": "Lowercase 'kraken' followed by the red dot."
+        "purpose": "The logo followed by lowercase 'kraken'."
       },
       "body": {
         "displayName": "Body",
@@ -329,9 +329,9 @@
       "name": "Wordmark",
       "kind": "custom",
       "refersTo": "wordmark",
-      "description": "Lowercase wordmark; the dot is the system's single red point.",
+      "description": "Violet tentacle logo beside the lowercase wordmark.",
       "html": "<span class=\"ds-wordmark\">kraken</span>",
-      "css": ".ds-wordmark{font:650 17px Archivo,system-ui,sans-serif;letter-spacing:-.02em;text-transform:lowercase;color:var(--text,#1d1c1a)}.ds-wordmark::after{content:'';display:inline-block;width:6px;height:6px;margin-left:3px;border-radius:50%;background:var(--accent,#b3232d)}"
+      "css": ".ds-wordmark{font:650 17px Archivo,system-ui,sans-serif;letter-spacing:-.02em;text-transform:lowercase;color:var(--text,#1d1c1a)}.ds-wordmark::before{content:'';display:inline-block;width:24px;height:24px;margin-right:8px;vertical-align:middle;background:url('/extension/public/icons/icon-48.png') center/contain no-repeat}"
     },
     {
       "name": "Select list",
@@ -344,10 +344,10 @@
   ],
   "narrative": {
     "northStar": "The Quiet Instrument",
-    "overview": "**Creative North Star: \"The Quiet Instrument\"**\n\nA password manager in the Braun / Rams manner: quiet, neutral, exact. A warm off-white ground (graphite in dark mode) carries everything; regions are separated by 1px hairlines, never by colour slabs, cards, or boxes. Type is Archivo, small and in sentence case. The only machined parts on screen are the buttons and the joined tool keys, kept from the previous build because the user liked them; everything around them stays flat and recessive so they read as the controls.\n\nRed is a point, not a surface: the dot after the lowercase wordmark, the primary button, and error text. Selection is a faint warm tint; the active persona carries a small graphite dot. Mono appears only where the content is machine material: secrets, fingerprints, TOTP input.\n\nConfirmed rejections: the vault-hardware skeuomorphism (rejected 2026-12-20 as nostalgia slop: vault doors, screws, pinstripe metal) and the red-rail \"industrial multi-tool\" world (rejected 2026-12-21 as lacking taste: red scale rail, steel liners, persona plates; only its buttons and tool keys survived).",
+    "overview": "**Creative North Star: \"The Quiet Instrument\"**\n\nA password manager in the Braun / Rams manner: quiet, neutral, exact. A warm off-white ground (graphite in dark mode) carries everything; regions are separated by 1px hairlines, never by colour slabs, cards, or boxes. Type is Archivo, small and in sentence case. The only machined parts on screen are the buttons and the joined tool keys, kept from the previous build because the user liked them; everything around them stays flat and recessive so they read as the controls.\n\nRed is a point, not a surface: the primary button and error text. Violet belongs to the logo alone. Selection is a faint warm tint; the active persona carries a small graphite dot. Mono appears only where the content is machine material: secrets, fingerprints, TOTP input.\n\nConfirmed rejections: the vault-hardware skeuomorphism (rejected 2026-12-20 as nostalgia slop: vault doors, screws, pinstripe metal) and the red-rail \"industrial multi-tool\" world (rejected 2026-12-21 as lacking taste: red scale rail, steel liners, persona plates; only its buttons and tool keys survived).",
     "keyCharacteristics": [
       "One warm neutral ground; hairlines (1px) divide, nothing floats.",
-      "Red as a single point per region: wordmark dot, primary button, errors.",
+      "Red as a single point per region: primary button, errors. Violet only in the logo.",
       "Machined steel-faced buttons and joined tool keys are the only raised objects.",
       "Small sentence-case Archivo; mono only for secrets.",
       "Light and dark from the same token names via `prefers-color-scheme`."
@@ -355,7 +355,7 @@
     "rules": [
       {
         "name": "The Single Point Rule",
-        "body": "Red appears as a point: the wordmark dot, the primary button, error text. No red rail, bar, slab, or large red surface.",
+        "body": "Red appears as a point: the primary button, error text. No red rail, bar, slab, or large red surface.",
         "section": "colors"
       },
       {
@@ -381,7 +381,7 @@
     ],
     "dos": [
       "Do divide regions with 1px `line` hairlines on one ground.",
-      "Do keep red to the wordmark dot, the primary button, and errors.",
+      "Do keep red to the primary button and errors, and violet to the logo.",
       "Do use the steel and scale button tokens only on buttons and tool keys.",
       "Do confirm copy actions by swapping the tool key's icon for a check.",
       "Do keep `text-2` at or above its measured AA ratios on `ground` and `sel` when adjusting tints.",

@@ -84,8 +84,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 code { font-family: var(--mono); font-size: 12px; }
 h1 { font-size: 22px; font-weight: 500; letter-spacing: -0.015em; margin: 0; }
 
-.wordmark { font-weight: 650; font-size: 17px; letter-spacing: -0.02em; text-transform: lowercase; }
-.wordmark::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 3px; border-radius: 50%; background: var(--accent); }
+.wordmark { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; font-size: 17px; letter-spacing: -0.02em; text-transform: lowercase; }
+.wordmark::before { content: ""; flex: none; width: 24px; height: 24px; background: url("icons/icon-48.png") center / contain no-repeat; }
 .caption { margin: 0; font-size: 12.5px; color: var(--text-2); }
 .label { margin: 0; font-size: 12px; font-weight: 450; color: var(--text-2); }
 .muted { color: var(--text-2); }
@@ -296,7 +296,7 @@ body.popup { width: 360px; background: var(--ground); }
 body.page { min-height: 100vh; }
 .stage { min-height: 100vh; display: grid; place-items: center; padding: 32px 16px; }
 .card { width: min(400px, 100%); }
-.card-scale { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 18px; margin-bottom: 28px; border-bottom: 1px solid var(--line); }
+.card-scale { display: flex; align-items: center; justify-content: space-between; padding-bottom: 18px; margin-bottom: 28px; border-bottom: 1px solid var(--line); }
 .scale-note { font-size: 12.5px; color: var(--text-2); }
 .card-body { display: flex; flex-direction: column; gap: 12px; }
 .card-body h1 { margin-bottom: 4px; }

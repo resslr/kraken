@@ -2,3 +2,4 @@
 /extension/node_modules
 /extension/dist
 /extension/src/wasm
+*:Zone.Identifier
