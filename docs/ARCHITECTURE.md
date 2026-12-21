@@ -1,4 +1,4 @@
-# Kraken design
+# Kraken architecture
 
 ## Concept
 

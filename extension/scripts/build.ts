@@ -21,4 +21,12 @@ for (const f of ["kraken_wasm.js", "kraken_wasm_bg.wasm"]) {
   cpSync(join(ext, "src/wasm", f), join(ext, "dist/wasm", f));
 }
 cpSync(join(ext, "public"), join(ext, "dist"), { recursive: true });
+const mods = join(ext, "node_modules");
+mkdirSync(join(ext, "dist/fonts"), { recursive: true });
+cpSync(join(mods, "@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2"), join(ext, "dist/fonts/archivo-var.woff2"));
+for (const w of ["400", "500"]) {
+  cpSync(join(mods, `@fontsource/jetbrains-mono/files/jetbrains-mono-latin-${w}-normal.woff2`), join(ext, `dist/fonts/jetbrains-mono-${w}.woff2`));
+}
+cpSync(join(mods, "@fontsource-variable/archivo/LICENSE"), join(ext, "dist/fonts/OFL-Archivo.txt"));
+cpSync(join(mods, "@fontsource/jetbrains-mono/LICENSE"), join(ext, "dist/fonts/OFL-JetBrainsMono.txt"));
 console.log("built extension/dist");

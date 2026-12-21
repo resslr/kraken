@@ -8,7 +8,7 @@
 - WebAssembly bindings (`crates/kraken-wasm`).
 - Chrome MV3 extension (`extension/`): create/unlock/lock, personas, item editor with password history, trash, popup with site matching and copy, 15-minute and OS-lock auto-lock.
 
-Not built yet: sync server, autofill, sharing, social recovery, TOTP codes, import, breach checks. See [docs/DESIGN.md](docs/DESIGN.md).
+Not built yet: sync server, autofill, sharing, social recovery, TOTP codes, import, breach checks. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Build
 
@@ -32,7 +32,7 @@ Load `extension/dist` via `chrome://extensions` → Developer mode → Load unpa
 crates/kraken-core   crypto, vault, signed log
 crates/kraken-wasm   wasm-bindgen API used by the extension
 extension/           MV3 extension (TypeScript, no bundler)
-docs/DESIGN.md       design, crypto spec, threat model, limitations
+docs/ARCHITECTURE.md design, crypto spec, threat model, limitations
 ```
 
 ## License
