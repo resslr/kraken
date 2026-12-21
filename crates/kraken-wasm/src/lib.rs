@@ -76,6 +76,11 @@ impl Session {
         json(&self.vault.items_for_url(url))
     }
 
+    #[wasm_bindgen(js_name = matchLogin)]
+    pub fn match_login(&self, url: &str, username: &str, password: &str) -> Result<String, JsError> {
+        json(&self.vault.match_login(url, username, password))
+    }
+
     pub fn item(&self, id: &str) -> Result<String, JsError> {
         json(&self.vault.item(id).map_err(err)?)
     }
@@ -114,6 +119,11 @@ impl Session {
     pub fn change_password(&mut self, current: &str, new: &str, now: f64) -> Result<(), JsError> {
         self.vault.change_password(current, new, KdfParams::DEFAULT, ms(now)).map_err(err)
     }
+}
+
+#[wasm_bindgen(js_name = sameSite)]
+pub fn same_site(from: &str, to: &str) -> bool {
+    kraken_core::vault::same_site(from, to)
 }
 
 #[wasm_bindgen(js_name = generatePassword)]

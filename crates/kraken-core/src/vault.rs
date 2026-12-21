@@ -87,6 +87,14 @@ pub struct ItemDetail {
     pub field_history: Vec<FieldChange>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum LoginMatch {
+    Known,
+    Update { id: Id, title: String },
+    New,
+}
+
 #[derive(Clone, Serialize)]
 pub struct FieldChange {
     pub field: Field,
@@ -548,6 +556,39 @@ impl Vault {
             .filter(|i| i.urls.iter().filter_map(|u| site(u, true)).any(|s| site_matches(&page, &s)))
             .collect()
     }
+
+    /// Compares a login typed on a page with the ones saved for that page.
+    pub fn match_login(&self, url: &str, username: &str, password: &str) -> LoginMatch {
+        let username = username.trim();
+        let saved = self.items_for_url(url);
+        // A page that asks only for a password gives no username to compare.
+        let same_user: Vec<_> =
+            saved.iter().filter(|i| username.is_empty() || i.username.trim().eq_ignore_ascii_case(username)).collect();
+        let has_password =
+            |i: &&&ItemSummary| self.state.items.get(&i.id).is_some_and(|s| s.get(Field::Password) == password);
+        if same_user.iter().any(|i| has_password(&i)) {
+            return LoginMatch::Known;
+        }
+        match same_user.as_slice() {
+            [only] => LoginMatch::Update { id: only.id.clone(), title: only.title.clone() },
+            _ => LoginMatch::New,
+        }
+    }
+}
+
+/// True if a login typed at `from` may be mentioned on `to`: the same host, or
+/// two hosts under one registrable domain, and never a step down to http.
+pub fn same_site(from: &str, to: &str) -> bool {
+    let (Some(from), Some(to)) = (site(from, false), site(to, false)) else { return false };
+    if from.https && !to.https || from.port != to.port {
+        return false;
+    }
+    match (&from.host, &to.host) {
+        (url::Host::Domain(a), url::Host::Domain(b)) => {
+            a == b || psl::domain_str(a).is_some_and(|d| psl::domain_str(b) == Some(d))
+        }
+        (a, b) => a == b,
+    }
 }
 
 fn summary(i: &Item) -> ItemSummary {
@@ -991,5 +1032,37 @@ mod tests {
         let mine: Vec<_> = v.items_for_url("https://docs.alice.github.io/").into_iter().map(|i| i.title).collect();
         assert_eq!(mine, ["Mine"]);
         assert_eq!(v.items_for_url("https://gist.github.com/").len(), 0);
+    }
+
+    #[test]
+    fn typed_logins_are_known_updated_or_new() {
+        let mut v = vault();
+        let p = personal(&v);
+        let url = "https://github.com/session";
+        assert_eq!(v.match_login(url, "octo", "pw"), LoginMatch::New);
+        let id = v.create_item(&p, &login("GH", "octo", "pw", "https://github.com"), 2_000).unwrap();
+        let update = LoginMatch::Update { id: id.clone(), title: "GH".into() };
+        assert_eq!(v.match_login(url, " Octo ", "pw"), LoginMatch::Known);
+        assert_eq!(v.match_login(url, "octo", "changed"), update);
+        assert_eq!(v.match_login(url, "other", "pw"), LoginMatch::New);
+        assert_eq!(v.match_login(url, "", "pw"), LoginMatch::Known);
+        assert_eq!(v.match_login(url, "", "changed"), update);
+        assert_eq!(v.match_login("https://evil.test/", "octo", "pw"), LoginMatch::New);
+
+        v.create_item(&p, &login("GH 2", "second", "pw2", "https://github.com"), 2_001).unwrap();
+        assert_eq!(v.match_login(url, "", "changed"), LoginMatch::New);
+        v.delete_item(&id, 2_002).unwrap();
+        assert_eq!(v.match_login(url, "octo", "pw"), LoginMatch::New);
+    }
+
+    #[test]
+    fn same_site_stays_within_one_registrable_domain() {
+        assert!(same_site("https://login.example.com/", "https://app.example.com/home"));
+        assert!(same_site("http://127.0.0.1:8080/a", "http://127.0.0.1:8080/b"));
+        assert!(!same_site("https://alice.github.io/", "https://mallory.github.io/"));
+        assert!(!same_site("https://example.com/", "http://example.com/"));
+        assert!(!same_site("https://example.com/", "https://example.com:8443/"));
+        assert!(!same_site("https://example.com/", "https://example.org/"));
+        assert!(!same_site("https://example.com/", "about:blank"));
     }
 }
