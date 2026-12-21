@@ -1,3 +1,4 @@
+import { copyTool, h } from "./api.js";
 import type { TotpCode } from "./messages.js";
 
 type Wasm = typeof import("./wasm/kraken_wasm.js");
@@ -13,6 +14,30 @@ function wasm(): Promise<Wasm> {
 
 export async function totpCode(secret: string): Promise<TotpCode> {
   return JSON.parse((await wasm()).totpCode(secret, Date.now())) as TotpCode;
+}
+
+/** A code that redraws itself every second until it leaves the page. Hidden while there is no valid secret. */
+export function liveCode(secret: () => string): { box: HTMLElement; refresh: () => void } {
+  const digits = h("code", {});
+  const left = h("span", { class: "muted" });
+  const box = h("div", { class: "live-code", hidden: true }, digits, left, copyTool("Copy two-factor code", async () => (await totpCode(secret())).code, "clock"));
+  let code: TotpCode | null = null;
+  const draw = async (changed = false) => {
+    if (changed || !code || code.expires_ms <= Date.now()) {
+      const from = secret();
+      const next = from.trim() ? await totpCode(from).catch(() => null) : null;
+      if (from !== secret()) return;
+      code = next;
+    }
+    box.hidden = !code;
+    if (!code) return;
+    const half = Math.ceil(code.code.length / 2);
+    digits.textContent = `${code.code.slice(0, half)} ${code.code.slice(half)}`;
+    left.textContent = `${Math.max(1, Math.ceil((code.expires_ms - Date.now()) / 1000))}s`;
+  };
+  void draw(true);
+  const timer = setInterval(() => box.isConnected ? void draw() : clearInterval(timer), 1000);
+  return { box, refresh: () => void draw(true) };
 }
 
 export interface Scanned { uri: string; issuer: string; account: string }

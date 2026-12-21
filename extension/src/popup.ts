@@ -1,6 +1,6 @@
-import { copyTool, errorText, h, icon, mount, report, send } from "./api.js";
-import { scan, type Scanned } from "./codes.js";
-import type { FillResult, ItemDetail, ItemSummary, PersonaView, Status, TotpCode } from "./messages.js";
+import { copyTool, errorText, h, icon, mount, send, tool } from "./api.js";
+import { liveCode, scan } from "./codes.js";
+import type { FillResult, ItemDetail, ItemSummary, Status, TotpCode } from "./messages.js";
 
 const app = document.getElementById("app")!;
 
@@ -76,10 +76,10 @@ async function fill(id: string, tabId: number): Promise<void> {
   window.close();
 }
 
-function row(item: ItemSummary, tabId?: number): HTMLElement {
+function row(item: ItemSummary, data: PopupData, tabId?: number): HTMLElement {
   const password = async () => (await send<ItemDetail>({ type: "item", id: item.id })).password;
   return h("li", { class: "row" },
-    h("div", { class: "row-main" },
+    h("button", { class: "row-main", onclick: () => void openItem(item.id, data) },
       h("strong", {}, item.title || "(untitled)"),
       h("span", { class: "muted" }, item.username),
     ),
@@ -93,41 +93,56 @@ function row(item: ItemSummary, tabId?: number): HTMLElement {
   );
 }
 
-async function scanPage(data: PopupData): Promise<void> {
-  // Allowed only because opening this popup granted activeTab for the page behind it.
+// Allowed only because opening this popup granted activeTab for the page behind it.
+async function scanPage(): Promise<string> {
   const shot = await chrome.tabs.captureVisibleTab({ format: "png" });
   const bytes = Uint8Array.from(atob(shot.slice(shot.indexOf(",") + 1)), (c) => c.charCodeAt(0));
-  paintScanned(await scan(new Blob([bytes], { type: "image/png" })), data);
+  return (await scan(new Blob([bytes], { type: "image/png" }))).uri;
 }
 
-function paintScanned(found: Scanned, { matches, all, url }: PopupData): void {
-  const back = () => void render();
-  const add = async (item: ItemSummary) => {
-    if (item.has_totp && !confirm(`Replace the two-factor code saved for ${item.title || "this login"}?`)) return;
-    await send({ type: "saveItem", id: item.id, persona: item.persona, input: { totp: found.uri } });
-    back();
-  };
-  const create = async () => {
-    const [persona] = await send<PersonaView[]>({ type: "personas" });
-    if (!persona) throw new Error("No persona to save to");
-    const origin = url && /^https?:/.test(url) ? [new URL(url).origin] : [];
-    await send({ type: "saveItem", persona: persona.id, input: { title: found.issuer || found.account, username: found.account, totp: found.uri, urls: origin } });
-    back();
-  };
-  const others = all.filter((i) => !matches.some((m) => m.id === i.id));
+async function openItem(id: string, data: PopupData): Promise<void> {
+  const item = await send<ItemDetail>({ type: "item", id });
+  const name = item.title || "(untitled)";
+  const { tabId } = data;
+  const line = (label: string, value: HTMLElement | string, ...tools: HTMLElement[]) => h("div", { class: "item-line" },
+    h("div", { class: "row-main" }, h("span", { class: "muted" }, label), h("span", {}, value)), h("div", { class: "tools" }, ...tools));
+
+  const password = h("span", { class: "secret" }, "••••••••••");
+  const reveal = tool("eye", "Show password", () => {
+    const show = reveal.getAttribute("aria-pressed") !== "true";
+    password.textContent = show ? item.password : "••••••••••";
+    reveal.setAttribute("aria-pressed", String(show));
+    reveal.title = show ? "Hide password" : "Show password";
+    reveal.setAttribute("aria-label", reveal.title);
+  });
+  const scanButton = h("button", { class: "btn", onclick: async () => {
+    if (item.has_totp && !confirm(`Replace the two-factor code saved for ${name}?`)) return;
+    scanButton.disabled = true;
+    try {
+      const totp = await scanPage();
+      await send({ type: "saveItem", id, persona: item.persona, input: { totp } });
+      await openItem(id, { ...data, all: await send<ItemSummary[]>({ type: "items" }) });
+    } finally {
+      scanButton.disabled = false;
+    }
+  } }, icon("qr"), item.has_totp ? "Replace two-factor code" : "Scan QR code on this page");
+
+  const back = h("button", { class: "bar-btn back", onclick: () => void render() }, "Back");
   mount(app, header(true), h("section", { class: "body stack" },
-    h("h1", {}, "Two-factor code found"),
-    h("p", { class: "muted" }, [found.issuer, found.account].filter(Boolean).join(", ") || "Choose where to save it."),
-    h("div", { class: "actions" },
-      h("button", { class: "btn primary", onclick: () => void create() }, "Save as new login"),
-      h("button", { class: "btn quiet", onclick: back }, "Cancel")),
-    h("p", { class: "caption" }, "Or add it to a login"),
-    h("ul", { class: "list" }, ...[...matches, ...others].map((i) => h("li", { class: "row" },
-      h("div", { class: "row-main" }, h("strong", {}, i.title || "(untitled)"), h("span", { class: "muted" }, i.username)),
-      h("button", { class: "btn", "aria-label": `Add to ${i.title || "login"}`, onclick: () => void add(i) }, "Add"))))));
+    back,
+    h("div", { class: "item-head" }, h("h1", {}, name),
+      tabId !== undefined && data.matches.some((m) => m.id === id)
+        ? h("button", { class: "btn primary", "aria-label": `Fill ${name}`, onclick: () => void fill(id, tabId) }, "Fill") : null),
+    h("div", { class: "item-lines" },
+      item.username ? line("Username", item.username, copyTool("Copy username", () => item.username, "user")) : null,
+      item.password ? line("Password", password, reveal, copyTool("Copy password", () => item.password, "key")) : null,
+      item.has_totp ? h("div", { class: "item-line" }, h("div", { class: "row-main" }, h("span", { class: "muted" }, "Two-factor code"), liveCode(() => item.totp).box)) : null,
+      ...item.passkey_list.map((p) => line("Passkey", p.user_name || p.rp_id))),
+    scanButton));
+  back.focus();
 }
 
-interface PopupData { matches: ItemSummary[]; all: ItemSummary[]; tabId?: number; url?: string }
+interface PopupData { matches: ItemSummary[]; all: ItemSummary[]; tabId?: number }
 
 async function loadUnlocked(): Promise<PopupData> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -135,15 +150,11 @@ async function loadUnlocked(): Promise<PopupData> {
     tab?.url ? send<ItemSummary[]>({ type: "itemsForUrl", url: tab.url }) : Promise.resolve([]),
     send<ItemSummary[]>({ type: "items" }),
   ]);
-  return { matches, all, tabId: tab?.id, url: tab?.url };
+  return { matches, all, tabId: tab?.id };
 }
 
 function paintUnlocked(data: PopupData): void {
   const { matches, all, tabId } = data;
-  const scanButton = h("button", { class: "btn", onclick: () => {
-    scanButton.disabled = true;
-    scanPage(data).catch(report).finally(() => { scanButton.disabled = false; });
-  } }, icon("qr"), "Scan QR code on this page");
   const list = h("ul", { class: "list" });
   const search = h("input", { class: "field-input", type: "search", placeholder: "Search vault", "aria-label": "Search vault" });
   const caption = h("p", { class: "caption" });
@@ -154,14 +165,14 @@ function paintUnlocked(data: PopupData): void {
       : matches;
     caption.textContent = q ? `${items.length} result${items.length === 1 ? "" : "s"}` : "Saved for this site";
     const empty = q ? "No matches." : "Nothing saved for this site. Search to find any login.";
-    mount(list, ...(items.length ? items.map((i) => row(i, q ? undefined : tabId)) : [h("li", { class: "empty" }, empty)]));
+    mount(list, ...(items.length ? items.map((i) => row(i, data, q ? undefined : tabId)) : [h("li", { class: "empty" }, empty)]));
   };
   search.addEventListener("input", draw);
   draw();
   mount(app, header(true),
     h("section", { class: "body stack" },
       h("div", { class: "search" }, icon("search"), search),
-      scanButton, caption, list));
+      caption, list));
   search.focus();
 }
 

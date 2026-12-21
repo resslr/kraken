@@ -1,5 +1,5 @@
 import { copyTool, errorText, h, icon, mount, report, send, tool } from "./api.js";
-import { scan, totpCode } from "./codes.js";
+import { liveCode, scan } from "./codes.js";
 import { dataPage, filePicker, readBackup } from "./data.js";
 import type { ItemDetail, ItemInput, ItemSummary, PersonaView, Rules, Status } from "./messages.js";
 
@@ -276,30 +276,6 @@ function revealTool(input: HTMLInputElement, name: string): HTMLButtonElement {
   return btn;
 }
 
-function liveCode(secret: HTMLInputElement): HTMLElement {
-  const digits = h("code", {});
-  const left = h("span", { class: "muted" });
-  const box = h("div", { class: "live-code", hidden: true }, digits, left, copyTool("Copy two-factor code", async () => (await totpCode(secret.value)).code, "clock"));
-  let code: { code: string; expires_ms: number } | null = null;
-  const draw = async (changed = false) => {
-    if (changed || !code || code.expires_ms <= Date.now()) {
-      const from = secret.value;
-      const next = from.trim() ? await totpCode(from).catch(() => null) : null;
-      if (from !== secret.value) return;
-      code = next;
-    }
-    box.hidden = !code;
-    if (!code) return;
-    const half = Math.ceil(code.code.length / 2);
-    digits.textContent = `${code.code.slice(0, half)} ${code.code.slice(half)}`;
-    left.textContent = `${Math.max(1, Math.ceil((code.expires_ms - Date.now()) / 1000))}s`;
-  };
-  secret.addEventListener("input", () => void draw(true));
-  void draw(true);
-  const timer = setInterval(() => box.isConnected ? void draw() : clearInterval(timer), 1000);
-  return box;
-}
-
 function editor(personas: PersonaView[], personaId: string, item: ItemDetail | null, go: (p: Partial<View>) => void): HTMLElement {
   const title = h("input", { class: "title-input", value: item?.title ?? "", placeholder: "Title", "aria-label": "Title" });
   const username = h("input", { class: "field-input", value: item?.username ?? "", autocomplete: "off" });
@@ -340,6 +316,9 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
     reveal.setAttribute("aria-pressed", "true");
   });
 
+  const code = liveCode(() => totp.value);
+  totp.addEventListener("input", code.refresh);
+
   const form = h("form", { class: "editor" },
     h("div", { class: "editor-head" }, title, personaSlot),
     h("div", { class: "editor-fields" },
@@ -349,7 +328,7 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
       field("Notes", notes),
       field("Two-factor secret", totp, revealTotp, tool("qr", "Read a QR code from an image", () => image.click())),
       image,
-      liveCode(totp),
+      code.box,
       ...(item?.passkey_list ?? []).map((p) => h("div", { class: "field" },
         h("span", { class: "label" }, "Passkey"),
         h("div", { class: "passkey" },

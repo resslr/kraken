@@ -294,7 +294,6 @@ body.window { width: auto; }
 .body { padding: 14px 16px 16px; }
 .popup .body p { margin: 0; }
 .popup .list { max-height: 340px; margin: 4px -16px -16px; border-top: 1px solid var(--line); }
-.popup .row-main { cursor: default; }
 
 /* Lock and setup */
 body.page { min-height: 100vh; }
@@ -453,3 +452,13 @@ input[type="file"]::file-selector-button {
 .choice > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .choice .muted { font-size: 12.5px; }
 @media (max-width: 900px) { .live-code { padding-left: 0; } }
+
+.popup .back { align-self: flex-start; margin: -4px 0 -4px -8px; }
+.item-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.item-head h1 { min-width: 0; overflow-wrap: anywhere; }
+.item-lines { border-top: 1px solid var(--line); }
+.item-lines:empty { display: none; }
+.item-line { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.item-line > .row-main { padding: 9px 0; cursor: default; }
+.item-line .tool { width: 30px; min-height: 30px; }
+.item-line .live-code { padding: 2px 0 0; border: 0; }
