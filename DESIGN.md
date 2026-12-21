@@ -214,7 +214,7 @@ At 900px and below, the grid collapses to one column: the rail becomes a wrappin
 Flat. The page has no shadows; structure is hairlines and one tonal step. Depth exists only on the kept controls: buttons and tool keys carry a top edge highlight and a 1px lift, and press into an inset well; fields sit as a shallow inset well. Values live in the sidecar.
 
 ### Named Rules
-**The Only Raised Things Rule.** Buttons and tool keys are the only objects with lift. Panels, rows, nav, and the lock column never take a shadow.
+**The Only Raised Things Rule.** Buttons and tool keys are the only objects with lift. Panels, rows, nav, and the lock column never take a shadow. The one exception is a layer that floats over content, the open select list: it takes the soft `--pop` shadow (offset, blurred), because it covers what is beneath it.
 
 ## Shapes
 
@@ -238,6 +238,13 @@ Compact square keys (34px; 30px in rows and history) that hang off a field or ro
 - **Focus:** 2px `focus` outline at -1px offset.
 - **Disabled:** `text-2` on `panel-sunk`.
 - Selects use a drawn chevron; search carries a 16px icon inset at 10px.
+- Where the browser supports `appearance: base-select` (Chrome 135+), the open select list is drawn by the page too:
+  - a `panel` sheet with a `line-strong` hairline, the `--pop` shadow and 4px inner padding;
+  - 32px option rows with a `sel` hover and keyboard-focus tint;
+  - a drawn tick at the right of the chosen option;
+  - a chevron that turns 180° while open.
+  It fades in over 150ms from 4px above, and has no motion under reduced-motion. Older Chrome keeps the native list.
+- Autofilled fields keep the `field` background and the ink colour, not Chrome's autofill tint.
 
 ### Navigation
 Rail items: 32px, transparent, `text-2`, 10px gap to a 5px dot slot. Hover takes `panel-sunk`. Active is `text` at 550 with a graphite dot; never red, never a filled bar. Counts sit right in tabular 12px. The "New persona" input is borderless until hover.

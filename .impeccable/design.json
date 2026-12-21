@@ -332,6 +332,14 @@
       "description": "Lowercase wordmark; the dot is the system's single red point.",
       "html": "<span class=\"ds-wordmark\">kraken</span>",
       "css": ".ds-wordmark{font:650 17px Archivo,system-ui,sans-serif;letter-spacing:-.02em;text-transform:lowercase;color:var(--text,#1d1c1a)}.ds-wordmark::after{content:'';display:inline-block;width:6px;height:6px;margin-left:3px;border-radius:50%;background:var(--accent,#b3232d)}"
+    },
+    {
+      "name": "Select list",
+      "kind": "select",
+      "refersTo": "select",
+      "description": "Persona dropdown. The closed state is a field with a drawn chevron. The open list is a panel sheet with 32px rows, a sel-tint hover and a drawn tick on the chosen option (appearance: base-select, Chrome 135+).",
+      "html": "<div class=\"ds-pick\"><div class=\"ds-sel\">Personal<span class=\"ds-chev\"></span></div><ul class=\"ds-list\"><li class=\"on\">Personal<span class=\"ds-tick\"></span></li><li>Work</li><li>Family shared logins</li></ul></div>",
+      "css": ".ds-pick{display:inline-flex;flex-direction:column;gap:4px;font:14px/1.3 Archivo,system-ui,sans-serif;color:#1d1c1a}.ds-sel{display:flex;align-items:center;gap:10px;min-width:160px;min-height:34px;padding:0 11px;border:1px solid #c2bfb8;border-radius:4px;background:#fff;box-shadow:inset 0 1px 2px rgba(29,28,26,.07);outline:2px solid #1d1c1a;outline-offset:-1px}.ds-chev{margin-left:auto;width:8px;height:8px;border-right:1.5px solid #67645e;border-bottom:1.5px solid #67645e;transform:translateY(2px) rotate(-135deg)}.ds-list{list-style:none;margin:0;padding:4px;border:1px solid #c2bfb8;border-radius:4px;background:#f9f8f6;box-shadow:0 10px 28px -10px rgba(29,28,26,.22),0 2px 5px rgba(29,28,26,.07)}.ds-list li{display:flex;align-items:center;min-height:32px;padding:0 10px;border-radius:3px}.ds-list li.on{font-weight:500}.ds-list li:hover{background:#e7e5e0}.ds-tick{margin-left:auto;width:5px;height:10px;border-right:2px solid #1d1c1a;border-bottom:2px solid #1d1c1a;transform:translateY(-1px) rotate(45deg)}"
     }
   ],
   "narrative": {
