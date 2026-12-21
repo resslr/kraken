@@ -1,7 +1,7 @@
+use kraken_core::Vault;
 use kraken_core::crypto::kdf::KdfParams;
 use kraken_core::generator::{self, PasswordRules};
 use kraken_core::vault::ItemInput;
-use kraken_core::Vault;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 

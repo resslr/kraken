@@ -63,20 +63,15 @@ impl SignedCommit {
         if body.version != COMMIT_VERSION {
             return Err(Error::InvalidCommit("unsupported version"));
         }
-        let author = authors
-            .iter()
-            .find(|a| a.fingerprint().is_ok_and(|f| f == body.author))
-            .ok_or(Error::UnknownAuthor)?;
+        let author =
+            authors.iter().find(|a| a.fingerprint().is_ok_and(|f| f == body.author)).ok_or(Error::UnknownAuthor)?;
         author.sig.verify(SIG_CONTEXT, &self.body, &self.signature)?;
         Ok(body)
     }
 }
 
 pub(crate) fn parent_ids(body: &CommitBody) -> Result<Vec<CommitId>> {
-    body.parents
-        .iter()
-        .map(|p| p.as_slice().try_into().map_err(|_| Error::InvalidCommit("bad parent id")))
-        .collect()
+    body.parents.iter().map(|p| p.as_slice().try_into().map_err(|_| Error::InvalidCommit("bad parent id"))).collect()
 }
 
 #[derive(Default, Clone)]

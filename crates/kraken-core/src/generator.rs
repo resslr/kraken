@@ -34,15 +34,11 @@ pub fn generate(rules: PasswordRules) -> Result<String> {
     if !(8..=128).contains(&rules.length) {
         return Err(Error::InvalidInput("length must be 8..=128"));
     }
-    let classes: Vec<&[u8]> = [
-        (rules.lowercase, LOWER),
-        (rules.uppercase, UPPER),
-        (rules.digits, DIGITS),
-        (rules.symbols, SYMBOLS),
-    ]
-    .into_iter()
-    .filter_map(|(on, set)| on.then_some(set))
-    .collect();
+    let classes: Vec<&[u8]> =
+        [(rules.lowercase, LOWER), (rules.uppercase, UPPER), (rules.digits, DIGITS), (rules.symbols, SYMBOLS)]
+            .into_iter()
+            .filter_map(|(on, set)| on.then_some(set))
+            .collect();
     if classes.is_empty() {
         return Err(Error::InvalidInput("select at least one character class"));
     }

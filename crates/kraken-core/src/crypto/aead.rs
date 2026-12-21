@@ -12,9 +12,7 @@ pub fn seal(key: &[u8; 32], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
     // 192-bit random nonces make collisions negligible, so no nonce state is kept.
     let nonce = rand::bytes::<NONCE_LEN>()?;
     let cipher = XChaCha20Poly1305::new(&(*key).into());
-    let ct = cipher
-        .encrypt(&XNonce::from(nonce), Payload { msg: plaintext, aad })
-        .map_err(|_| Error::Crypto)?;
+    let ct = cipher.encrypt(&XNonce::from(nonce), Payload { msg: plaintext, aad }).map_err(|_| Error::Crypto)?;
     let mut out = Vec::with_capacity(NONCE_LEN + ct.len());
     out.extend_from_slice(&nonce);
     out.extend_from_slice(&ct);
@@ -28,9 +26,7 @@ pub fn open(key: &[u8; 32], aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>> {
     let (nonce, ct) = sealed.split_at(NONCE_LEN);
     let nonce: [u8; NONCE_LEN] = nonce.try_into().map_err(|_| Error::Crypto)?;
     let cipher = XChaCha20Poly1305::new(&(*key).into());
-    cipher
-        .decrypt(&XNonce::from(nonce), Payload { msg: ct, aad })
-        .map_err(|_| Error::Crypto)
+    cipher.decrypt(&XNonce::from(nonce), Payload { msg: ct, aad }).map_err(|_| Error::Crypto)
 }
 
 #[cfg(test)]

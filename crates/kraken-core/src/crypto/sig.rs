@@ -1,9 +1,7 @@
 //! Hybrid signatures: Ed25519 and ML-DSA-65 (FIPS 204). A signature is valid only if both verify.
 
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
-use libcrux_ml_dsa::ml_dsa_65::{
-    self, MLDSA65Signature, MLDSA65SigningKey, MLDSA65VerificationKey,
-};
+use libcrux_ml_dsa::ml_dsa_65::{self, MLDSA65Signature, MLDSA65SigningKey, MLDSA65VerificationKey};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
@@ -65,8 +63,7 @@ impl HybridSigner {
 
     pub fn sign(&self, context: &[u8], message: &[u8]) -> Result<HybridSignature> {
         let ed = self.ed.sign(&ed_message(context, message)?);
-        let ml = ml_dsa_65::sign(&self.ml, message, context, rand::bytes()?)
-            .map_err(|_| Error::Crypto)?;
+        let ml = ml_dsa_65::sign(&self.ml, message, context, rand::bytes()?).map_err(|_| Error::Crypto)?;
         Ok(HybridSignature { ed25519: ed.to_bytes().to_vec(), ml_dsa_65: ml.as_slice().to_vec() })
     }
 }
@@ -76,21 +73,14 @@ impl HybridPublicKey {
         let ed_pk: [u8; 32] = self.ed25519.as_slice().try_into().map_err(|_| Error::BadSignature)?;
         let ed_pk = VerifyingKey::from_bytes(&ed_pk).map_err(|_| Error::BadSignature)?;
         let ed_sig = ed25519_dalek::Signature::from_slice(&sig.ed25519).map_err(|_| Error::BadSignature)?;
-        ed_pk
-            .verify_strict(&ed_message(context, message)?, &ed_sig)
-            .map_err(|_| Error::BadSignature)?;
+        ed_pk.verify_strict(&ed_message(context, message)?, &ed_sig).map_err(|_| Error::BadSignature)?;
 
         let ml_pk: [u8; MLDSA65VerificationKey::len()] =
             self.ml_dsa_65.as_slice().try_into().map_err(|_| Error::BadSignature)?;
         let ml_sig: [u8; MLDSA65Signature::len()] =
             sig.ml_dsa_65.as_slice().try_into().map_err(|_| Error::BadSignature)?;
-        ml_dsa_65::verify(
-            &MLDSA65VerificationKey::new(ml_pk),
-            message,
-            context,
-            &MLDSA65Signature::new(ml_sig),
-        )
-        .map_err(|_| Error::BadSignature)
+        ml_dsa_65::verify(&MLDSA65VerificationKey::new(ml_pk), message, context, &MLDSA65Signature::new(ml_sig))
+            .map_err(|_| Error::BadSignature)
     }
 }
 

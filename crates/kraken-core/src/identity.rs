@@ -1,7 +1,11 @@
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
-use crate::crypto::{kem::KemSecretKey, sha256, sig::{HybridPublicKey, HybridSigner}};
+use crate::crypto::{
+    kem::KemSecretKey,
+    sha256,
+    sig::{HybridPublicKey, HybridSigner},
+};
 use crate::{Result, rand, serde_util::to_cbor};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

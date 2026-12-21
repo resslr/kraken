@@ -1,9 +1,12 @@
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use crate::crypto::{Key32, aead, kdf::{self, KdfParams}};
+use crate::crypto::{
+    Key32, aead,
+    kdf::{self, KdfParams},
+};
 use crate::identity::{Identity, IdentitySeeds, PublicIdentity};
-use crate::log::{CommitBody, COMMIT_VERSION, Envelope, Log, Scope, SignedCommit};
+use crate::log::{COMMIT_VERSION, CommitBody, Envelope, Log, Scope, SignedCommit};
 use crate::model::{AccountOp, Change, Field, Id, Item, PersonaOp, State};
 use crate::serde_util::{from_cbor, to_cbor};
 use crate::{Error, Result, rand};
@@ -180,8 +183,7 @@ impl Vault {
 
     pub fn change_password(&mut self, current: &str, new: &str, kdf_params: KdfParams) -> Result<()> {
         let old = kdf::derive(current, &self.salt, self.kdf)?;
-        aead::open(&old.encryption, AAD_ACCOUNT_KEY, &self.wrapped_account_key)
-            .map_err(|_| Error::WrongPassword)?;
+        aead::open(&old.encryption, AAD_ACCOUNT_KEY, &self.wrapped_account_key).map_err(|_| Error::WrongPassword)?;
         if new.chars().count() < MIN_PASSWORD_CHARS {
             return Err(Error::InvalidInput("master password must be at least 12 characters"));
         }
@@ -625,7 +627,10 @@ mod tests {
         let mut v = vault();
         let p = personal(&v);
         let id = v.create_item(&p, &login("A", "u", "pw", "a.test"), 10).unwrap();
-        assert_eq!(v.change_password("wrong wrong wrong", "new master password", KdfParams::MINIMUM).err(), Some(Error::WrongPassword));
+        assert_eq!(
+            v.change_password("wrong wrong wrong", "new master password", KdfParams::MINIMUM).err(),
+            Some(Error::WrongPassword)
+        );
         v.change_password(PW, "new master password", KdfParams::MINIMUM).unwrap();
         let bytes = v.export().unwrap();
         assert!(Vault::unlock(&bytes, PW).is_err());

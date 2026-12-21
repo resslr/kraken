@@ -37,8 +37,8 @@ pub struct MasterKeys {
 
 pub fn derive(password: &str, salt: &[u8; 16], params: KdfParams) -> Result<MasterKeys> {
     params.validate()?;
-    let argon_params = Params::new(params.memory_kib, params.iterations, params.parallelism, Some(32))
-        .map_err(|_| Error::Kdf)?;
+    let argon_params =
+        Params::new(params.memory_kib, params.iterations, params.parallelism, Some(32)).map_err(|_| Error::Kdf)?;
     let mut master = Zeroizing::new([0u8; 32]);
     Argon2::new(Algorithm::Argon2id, Version::V0x13, argon_params)
         .hash_password_into(password.as_bytes(), salt, master.as_mut())

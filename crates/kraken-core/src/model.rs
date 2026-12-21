@@ -24,7 +24,10 @@ pub enum AccountOp {
         #[serde(with = "crate::serde_util::bytes32")]
         key: [u8; 32],
     },
-    RenamePersona { id: Id, name: String },
+    RenamePersona {
+        id: Id,
+        name: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -103,12 +106,7 @@ impl State {
     pub(crate) fn apply_account(&mut self, op: AccountOp, at: u64) {
         match op {
             AccountOp::CreatePersona { id, name, key } => {
-                self.personas.entry(id.clone()).or_insert(Persona {
-                    id,
-                    name,
-                    key: Key32::new(key),
-                    created_ms: at,
-                });
+                self.personas.entry(id.clone()).or_insert(Persona { id, name, key: Key32::new(key), created_ms: at });
             }
             AccountOp::RenamePersona { id, name } => {
                 if let Some(p) = self.personas.get_mut(&id) {
