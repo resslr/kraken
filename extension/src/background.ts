@@ -117,6 +117,12 @@ async function handle(req: Request): Promise<unknown> {
     case "touch":
       await unlocked();
       return;
+    case "copied":
+      await chrome.alarms.create("clipboard", { delayInMinutes: 0.5 });
+      return;
+    case "clipboardCleared":
+      await chrome.offscreen.closeDocument().catch(() => undefined);
+      return;
     case "personas":
       return JSON.parse((await unlocked()).personas()) as PersonaView[];
     case "items":
@@ -169,8 +175,18 @@ chrome.runtime.onMessage.addListener((msg: Request, sender, sendResponse: (r: Re
   return true;
 });
 
+async function clearClipboard(): Promise<void> {
+  if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument();
+  await chrome.offscreen.createDocument({
+    url: "offscreen.html",
+    reasons: [chrome.offscreen.Reason.CLIPBOARD],
+    justification: "Clear a copied password from the clipboard",
+  });
+}
+
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "autolock") void lock();
+  if (a.name === "clipboard") void clearClipboard();
 });
 
 chrome.idle.onStateChanged.addListener((state) => {

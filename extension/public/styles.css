@@ -330,6 +330,16 @@ body.page { min-height: 100vh; }
 .history li { display: flex; align-items: center; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .history time { font-size: 12.5px; font-variant-numeric: tabular-nums; min-width: 168px; color: var(--text-2); }
 .history .tool { width: 30px; min-height: 30px; }
+.history code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 16px; z-index: 10; max-width: min(420px, calc(100vw - 32px));
+  transform: translateX(-50%); padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--panel); color: var(--accent); font-size: 13px; font-weight: 500;
+  animation: toast-in 200ms var(--ease-out);
+}
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 6px); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; height: auto; }

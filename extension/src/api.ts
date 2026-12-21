@@ -30,8 +30,26 @@ export function mount(root: HTMLElement, ...nodes: Node[]): void {
   root.replaceChildren(...nodes);
 }
 
-export async function copy(text: string): Promise<void> {
+export async function copy(text: string, secret = true): Promise<void> {
   await navigator.clipboard.writeText(text);
+  // The service worker blanks the clipboard 30 seconds later, even if the page is gone.
+  if (secret) await send({ type: "copied" });
+}
+
+let toastTimer = 0;
+export function report(e: unknown): void {
+  let toast = document.querySelector<HTMLElement>(".toast");
+  if (!toast) {
+    toast = h("div", { class: "toast", role: "alert" });
+    document.body.append(toast);
+  }
+  toast.textContent = errorText(e);
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.remove(), 5000);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("unhandledrejection", (e) => report(e.reason));
 }
 
 export function errorText(e: unknown): string {
@@ -72,7 +90,7 @@ export function tool(name: keyof typeof ICONS, label: string, onclick: () => unk
 
 export function copyTool(label: string, text: () => string | Promise<string>, glyph: keyof typeof ICONS = "copy"): HTMLButtonElement {
   const btn = tool(glyph, label, async () => {
-    await copy(await text());
+    await copy(await text(), glyph !== "user");
     btn.replaceChildren(icon("check"));
     btn.classList.add("done");
     btn.setAttribute("aria-label", "Copied");

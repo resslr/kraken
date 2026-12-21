@@ -38,7 +38,7 @@ async function loadMain(status?: Status): Promise<MainData> {
   status ??= await send<Status>({ type: "status" });
   const [personas, items] = await Promise.all([
     send<PersonaView[]>({ type: "personas" }),
-    send<ItemSummary[]>({ type: "items", persona: view.persona ?? undefined, includeDeleted: view.trash }),
+    send<ItemSummary[]>({ type: "items", persona: view.trash ? undefined : view.persona ?? undefined, includeDeleted: view.trash }),
   ]);
   let detail: ItemDetail | null = null;
   if (view.item && view.item !== "new") {
@@ -226,6 +226,20 @@ function field(label: string, control: HTMLElement, ...tools: Node[]): HTMLEleme
     h("div", { class: "field-group" }, control, h("div", { class: "tools" }, ...tools)));
 }
 
+const FIELD_NAMES: Record<string, string> = { title: "Title", username: "Username", password: "Password", notes: "Notes", totp: "TOTP secret" };
+
+function revealTool(input: HTMLInputElement, name: string): HTMLButtonElement {
+  const btn = tool("eye", `Show ${name}`, () => {
+    const hidden = input.type === "password";
+    input.type = hidden ? "text" : "password";
+    btn.setAttribute("aria-pressed", String(hidden));
+    btn.setAttribute("aria-label", hidden ? `Hide ${name}` : `Show ${name}`);
+    btn.title = hidden ? `Hide ${name}` : `Show ${name}`;
+  });
+  btn.setAttribute("aria-pressed", "false");
+  return btn;
+}
+
 function editor(personas: PersonaView[], personaId: string, item: ItemDetail | null, go: (p: Partial<View>) => void): HTMLElement {
   const title = h("input", { class: "title-input", value: item?.title ?? "", placeholder: "Title", "aria-label": "Title" });
   const username = h("input", { class: "field-input", value: item?.username ?? "", autocomplete: "off" });
@@ -234,7 +248,7 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
   urls.value = item?.urls.join("\n") ?? "";
   const notes = h("textarea", { class: "field-input", rows: "4" });
   notes.value = item?.notes ?? "";
-  const totp = h("input", { class: "field-input secret", value: item?.totp ?? "", autocomplete: "off", placeholder: "otpauth:// or secret (stored only; codes not generated yet)" });
+  const totp = h("input", { class: "field-input secret", type: "password", value: item?.totp ?? "", autocomplete: "off", placeholder: "otpauth:// or secret (stored only; codes not generated yet)" });
   const persona = h("select", { class: "field-input", "aria-label": "Persona" },
     ...personas.map((p) => {
       const o = h("option", { value: p.id }, p.name);
@@ -247,14 +261,8 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
     : h("label", { class: "persona-pick" }, h("span", { class: "label" }, "Persona"), persona);
   const error = h("p", { class: "error", role: "alert" });
 
-  const reveal = tool("eye", "Show password", () => {
-    const hidden = password.type === "password";
-    password.type = hidden ? "text" : "password";
-    reveal.setAttribute("aria-pressed", String(hidden));
-    reveal.setAttribute("aria-label", hidden ? "Hide password" : "Show password");
-    reveal.title = hidden ? "Hide password" : "Show password";
-  });
-  reveal.setAttribute("aria-pressed", "false");
+  const reveal = revealTool(password, "password");
+  const revealTotp = revealTool(totp, "TOTP secret");
   const rules: Rules = { length: 24, lowercase: true, uppercase: true, digits: true, symbols: true };
   const generate = tool("regen", "Generate password", async () => {
     password.value = await send<string>({ type: "generate", rules });
@@ -270,7 +278,7 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
       field("Password", password, reveal, generate, copyTool("Copy password", () => password.value, "key")),
       field("Websites", urls),
       field("Notes", notes),
-      field("TOTP secret", totp),
+      field("TOTP secret", totp, revealTotp),
     ),
   );
 
@@ -323,16 +331,22 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
   )));
 
   const wrap = h("div", { class: "editor-wrap" }, form);
-  if (item && item.password_history.length) {
+  const history = item ? [
+    ...item.password_history.map((c) => ({ field: "password", ...c })),
+    ...item.field_history,
+  ].sort((x, y) => y.changed_ms - x.changed_ms) : [];
+  if (history.length) {
     wrap.append(h("details", { class: "history" },
-      h("summary", {}, `Password history (${item.password_history.length})`),
-      h("ul", {}, ...[...item.password_history].reverse().map((c) => {
-        const val = h("code", {}, "••••••••");
+      h("summary", {}, `History (${history.length})`),
+      h("ul", {}, ...history.map((c) => {
+        const masked = c.field === "password" || c.field === "totp" || c.field === "notes";
+        const name = FIELD_NAMES[c.field] ?? c.field;
+        const val = h("code", {}, masked ? "••••••••" : c.value || "(empty)");
         return h("li", {},
-          h("time", { class: "muted" }, new Date(c.changed_ms).toLocaleString()), val,
+          h("time", { class: "muted" }, `${name} · ${new Date(c.changed_ms).toLocaleString()}`), val,
           h("div", { class: "tools" },
-            tool("eye", "Show previous password", () => { val.textContent = c.value; }),
-            copyTool("Copy previous password", () => c.value)));
+            masked ? tool("eye", `Show previous ${name.toLowerCase()}`, () => { val.textContent = c.value || "(empty)"; }) : null,
+            copyTool(`Copy previous ${name.toLowerCase()}`, () => c.value)));
       }))));
   }
   return wrap;

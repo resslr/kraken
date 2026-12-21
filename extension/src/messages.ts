@@ -16,6 +16,7 @@ export interface ItemDetail extends ItemSummary {
   totp: string;
   created_ms: number;
   password_history: { value: string; changed_ms: number }[];
+  field_history: { field: "title" | "username" | "notes" | "totp"; value: string; changed_ms: number }[];
 }
 
 export interface ItemInput {
@@ -37,6 +38,8 @@ export type Request =
   | { type: "unlock"; password: string }
   | { type: "lock" }
   | { type: "touch" }
+  | { type: "copied" }
+  | { type: "clipboardCleared" }
   | { type: "personas" }
   | { type: "items"; persona?: string; includeDeleted?: boolean }
   | { type: "itemsForUrl"; url: string }

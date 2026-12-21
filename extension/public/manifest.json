@@ -7,8 +7,8 @@
   "action": { "default_popup": "popup.html", "default_title": "Kraken" },
   "options_page": "vault.html",
   "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["storage", "unlimitedStorage", "alarms", "idle", "activeTab"],
+  "permissions": ["storage", "unlimitedStorage", "alarms", "idle", "activeTab", "offscreen", "clipboardWrite"],
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+    "extension_pages": "default-src 'self'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
   }
 }

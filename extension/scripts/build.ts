@@ -6,7 +6,7 @@ const ext = join(import.meta.dir, "..");
 const root = join(ext, "..");
 const run = (cmd: string, args: string[], cwd = root) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
 
-run("cargo", ["build", "-p", "kraken-wasm", "--target", "wasm32-unknown-unknown", "--release"]);
+run("cargo", ["build", "--locked", "-p", "kraken-wasm", "--target", "wasm32-unknown-unknown", "--release"]);
 rmSync(join(ext, "src/wasm"), { recursive: true, force: true });
 run("wasm-bindgen", [
   "--target", "web",
