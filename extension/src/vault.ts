@@ -345,7 +345,7 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
         const name = FIELD_NAMES[c.field] ?? c.field;
         const val = h("code", {}, masked ? "••••••••" : c.value || "(empty)");
         return h("li", {},
-          h("time", { class: "muted" }, `${name} · ${new Date(c.changed_ms).toLocaleString()}`), val,
+          h("div", { class: "history-meta" }, h("span", {}, name), h("time", {}, new Date(c.changed_ms).toLocaleString())), val,
           h("div", { class: "tools" },
             masked ? tool("eye", `Show previous ${name.toLowerCase()}`, () => { val.textContent = c.value || "(empty)"; }) : null,
             copyTool(`Copy previous ${name.toLowerCase()}`, () => c.value)));

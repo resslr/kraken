@@ -378,7 +378,8 @@ body.page { min-height: 100vh; }
 .history[open] summary::before { transform: none; }
 .history ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; }
 .history li { display: flex; align-items: center; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.history time { font-size: 12.5px; font-variant-numeric: tabular-nums; min-width: 168px; color: var(--text-2); }
+.history-meta { display: flex; flex-direction: column; min-width: 168px; font-size: 13px; }
+.history time { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .history .tool { width: 30px; min-height: 30px; }
 .history code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
