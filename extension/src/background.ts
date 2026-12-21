@@ -1,5 +1,6 @@
-import init, { Session, generatePassword, sameSite } from "./wasm/kraken_wasm.js";
-import type { FillReply, FillResult, ItemDetail, ItemSummary, Offer, PageRequest, PersonaView, Request, Response, Status } from "./messages.js";
+import * as ceremonies from "./ceremonies.js";
+import init, { Session, generatePassword, relyingParty, sameSite } from "./wasm/kraken_wasm.js";
+import type { FillReply, FillResult, ImportReport, ItemDetail, ItemSummary, Offer, PageRequest, PasskeyAsk, PasskeyPrompt, PasskeyReply, PasskeyView, PersonaView, Request, Response, Status, TotpCode } from "./messages.js";
 
 const AUTOLOCK_MINUTES = 15;
 const ready = init({ module_or_path: chrome.runtime.getURL("wasm/kraken_wasm_bg.wasm") });
@@ -15,7 +16,8 @@ let pending: { tabId: number; url: string; username: string; password: string; e
 let grant: { nonce: string; tabId: number; id: string | null; expires: number } | null = null;
 
 // By default content scripts can read local storage, where the encrypted vault is.
-void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+// Firefox has no such switch, so there they can read the encrypted file.
+void chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
 
 function toB64(bytes: Uint8Array): string {
   let s = "";
@@ -168,11 +170,87 @@ async function handle(req: Request): Promise<unknown> {
     case "grantFill":
       await unlocked();
       return newGrant(req.tabId, req.id);
+    case "totp":
+      return JSON.parse((await unlocked()).totp(req.id, Date.now())) as TotpCode;
+    case "backup":
+      return toB64((await unlocked()).export());
+    case "restore": {
+      if (await storedVault()) throw new Error("A vault already exists");
+      const s = Session.unlock(fromB64(req.file), req.password);
+      await persist(s);
+      await remember(s);
+      return;
+    }
+    case "mergeBackup":
+      return mutate((s) => s.mergeBackup(fromB64(req.file), req.password));
+    case "import":
+      return JSON.parse(await mutate((s, now) => s.importBitwarden(req.text, req.persona, now))) as ImportReport;
+    case "removePasskey":
+      return mutate((s, now) => s.removePasskey(req.item, req.credential, now));
+    case "passkeyPrompt": {
+      const { ask, origin, rpId } = ceremonies.find(req.id);
+      const s = await unlocked();
+      const known = JSON.parse(s.passkeys(rpId, ask.credentials)) as PasskeyView[];
+      const create = ask.kind === "create";
+      return {
+        kind: ask.kind, host: new URL(origin).host, userName: ask.userName ?? "", verify: ask.verify,
+        exists: create && ask.credentials.length > 0 && known.length > 0, accounts: create ? [] : known,
+        items: create ? sameUserFirst(JSON.parse(s.itemsForUrl(origin)) as ItemSummary[], ask.userName) : [],
+        personas: JSON.parse(s.personas()) as PersonaView[],
+      } satisfies PasskeyPrompt;
+    }
+    case "passkeyApprove": {
+      const { ask, origin, rpId, settle } = ceremonies.find(req.id);
+      const s = await unlocked();
+      if (ask.credentials.length && ask.kind === "create" && JSON.parse(s.passkeys(rpId, ask.credentials)).length) {
+        return settle({ error: "InvalidStateError" });
+      }
+      if (ask.verify) s.verifyPassword(req.password ?? "");
+      const ceremony = JSON.stringify({ origin, rpId, challenge: ask.challenge, verified: ask.verify });
+      if (ask.kind === "get") {
+        return settle({ assertion: JSON.parse(s.usePasskey(ceremony, req.item ?? "", req.credential ?? "", Date.now())) });
+      }
+      const made = await mutate((s, now) => s.createPasskey(ceremony, ask.userId ?? "", ask.userName ?? "", req.item, req.persona ?? "", now));
+      return settle({ registration: JSON.parse(made) });
+    }
+    case "passkeyDecline":
+      return ceremonies.find(req.id).settle(req.native ? { native: true } : { error: "NotAllowedError" });
     case "generate": {
       const r = req.rules;
       return generatePassword(r.length, r.lowercase, r.uppercase, r.digits, r.symbols);
     }
   }
+}
+
+function sameUserFirst(items: ItemSummary[], user = ""): ItemSummary[] {
+  const same = (i: ItemSummary) => Number(i.username.toLowerCase() === user.toLowerCase());
+  return items.sort((a, b) => same(b) - same(a));
+}
+
+const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
+const isB64 = (v: unknown, max: number): v is string => isText(v, max) && /^[\w-]*$/.test(v);
+
+async function passkey(raw: PasskeyAsk, origin: string, tabId: number): Promise<PasskeyReply> {
+  const { kind, challenge, rpId, userId = "", userName = "", verify, credentials } = raw;
+  const valid = (kind === "create" || kind === "get") && isB64(challenge, 4096) && isB64(userId, 100) && isText(userName, 1024)
+    && Array.isArray(credentials) && credentials.length <= 256 && credentials.every((c) => isB64(c, 2048));
+  if (!valid) return { native: true };
+  const ask: PasskeyAsk = { kind, challenge, userId, userName, verify: verify === true, credentials };
+  const party = await serial(async () => {
+    await ready;
+    if (!(await storedVault())) return null;
+    let rp: string;
+    try {
+      rp = relyingParty(origin, typeof rpId === "string" ? rpId : undefined);
+    } catch {
+      return null;
+    }
+    const s = await current();
+    // While locked Kraken cannot tell, so it asks the user to unlock.
+    const nothing = s && kind === "get" && !(JSON.parse(s.passkeys(rp, credentials)) as unknown[]).length;
+    return nothing ? null : rp;
+  });
+  return party === null ? { native: true } : ceremonies.start(tabId, origin, party, ask);
 }
 
 function onTabUpdated(tabId: number, change: { status?: string }): void {
@@ -249,9 +327,15 @@ async function handlePage(req: PageRequest, url: string, tabId: number): Promise
       if (!g.id && matches.length > 1) return "choose" satisfies FillReply;
       const item = g.id ? matches.find((i) => i.id === g.id) : matches[0];
       if (!item) return "nomatch" satisfies FillReply;
+      if (req.code) {
+        if (!item.has_totp) return "nocode" satisfies FillReply;
+        return { code: (JSON.parse(s.totp(item.id, Date.now())) as TotpCode).code } satisfies FillReply;
+      }
       const { username, password } = JSON.parse(s.item(item.id)) as ItemDetail;
       return { username, password } satisfies FillReply;
     }
+    case "passkeyCancel":
+      return ceremonies.cancel(tabId);
   }
 }
 
@@ -267,13 +351,19 @@ chrome.runtime.onMessage.addListener((msg: Request | PageRequest, sender, sendRe
   const { url, tab } = sender;
   if (sender.id !== chrome.runtime.id || !url) return false;
   let run: () => Promise<unknown>;
+  let start = serial;
   // The full API is for the extension's own pages; a web page's top frame gets handlePage only.
   if (url.startsWith(chrome.runtime.getURL(""))) run = () => handle(msg as Request);
   else if (/^https?:/.test(url) && tab?.id !== undefined && sender.frameId === 0) {
     const tabId = tab.id;
     run = () => handlePage(msg as PageRequest, url, tabId);
+    // Waits for the user, so it must not hold up the queue.
+    if (msg.type === "passkey") {
+      run = () => passkey(msg.ask, new URL(url).origin, tabId);
+      start = (fn) => fn();
+    }
   } else return false;
-  serial(run).then(
+  start(run).then(
     (data) => sendResponse({ ok: true, data }),
     (e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }),
   );
@@ -291,6 +381,8 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 });
 
 async function clearClipboard(): Promise<void> {
+  // Firefox runs this file in a page, which can reach the clipboard itself.
+  if (!chrome.offscreen) return navigator.clipboard.writeText("");
   if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument();
   await chrome.offscreen.createDocument({
     url: "offscreen.html",

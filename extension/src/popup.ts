@@ -1,5 +1,6 @@
-import { copyTool, errorText, h, icon, mount, send } from "./api.js";
-import type { FillResult, ItemDetail, ItemSummary, Status } from "./messages.js";
+import { copyTool, errorText, h, icon, mount, report, send } from "./api.js";
+import { scan, type Scanned } from "./codes.js";
+import type { FillResult, ItemDetail, ItemSummary, PersonaView, Status, TotpCode } from "./messages.js";
 
 const app = document.getElementById("app")!;
 
@@ -60,6 +61,7 @@ const FILL_ERRORS: Record<Exclude<FillResult, "filled">, string> = {
   nofields: "No login fields found on this page.",
   nomatch: "This login does not match the page.",
   choose: "Choose which login to fill.",
+  nocode: "This login has no two-factor code.",
 };
 
 async function fill(id: string, tabId: number): Promise<void> {
@@ -86,11 +88,46 @@ function row(item: ItemSummary, tabId?: number): HTMLElement {
     h("div", { class: "tools pivot" },
       item.username ? copyTool(`Copy username for ${item.title}`, () => item.username, "user") : null,
       copyTool(`Copy password for ${item.title}`, password, "key"),
+      item.has_totp ? copyTool(`Copy two-factor code for ${item.title}`, async () => (await send<TotpCode>({ type: "totp", id: item.id })).code, "clock") : null,
     ),
   );
 }
 
-interface PopupData { matches: ItemSummary[]; all: ItemSummary[]; tabId?: number }
+async function scanPage(data: PopupData): Promise<void> {
+  // Allowed only because opening this popup granted activeTab for the page behind it.
+  const shot = await chrome.tabs.captureVisibleTab({ format: "png" });
+  const bytes = Uint8Array.from(atob(shot.slice(shot.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+  paintScanned(await scan(new Blob([bytes], { type: "image/png" })), data);
+}
+
+function paintScanned(found: Scanned, { matches, all, url }: PopupData): void {
+  const back = () => void render();
+  const add = async (item: ItemSummary) => {
+    if (item.has_totp && !confirm(`Replace the two-factor code saved for ${item.title || "this login"}?`)) return;
+    await send({ type: "saveItem", id: item.id, persona: item.persona, input: { totp: found.uri } });
+    back();
+  };
+  const create = async () => {
+    const [persona] = await send<PersonaView[]>({ type: "personas" });
+    if (!persona) throw new Error("No persona to save to");
+    const origin = url && /^https?:/.test(url) ? [new URL(url).origin] : [];
+    await send({ type: "saveItem", persona: persona.id, input: { title: found.issuer || found.account, username: found.account, totp: found.uri, urls: origin } });
+    back();
+  };
+  const others = all.filter((i) => !matches.some((m) => m.id === i.id));
+  mount(app, header(true), h("section", { class: "body stack" },
+    h("h1", {}, "Two-factor code found"),
+    h("p", { class: "muted" }, [found.issuer, found.account].filter(Boolean).join(", ") || "Choose where to save it."),
+    h("div", { class: "actions" },
+      h("button", { class: "btn primary", onclick: () => void create() }, "Save as new login"),
+      h("button", { class: "btn quiet", onclick: back }, "Cancel")),
+    h("p", { class: "caption" }, "Or add it to a login"),
+    h("ul", { class: "list" }, ...[...matches, ...others].map((i) => h("li", { class: "row" },
+      h("div", { class: "row-main" }, h("strong", {}, i.title || "(untitled)"), h("span", { class: "muted" }, i.username)),
+      h("button", { class: "btn", "aria-label": `Add to ${i.title || "login"}`, onclick: () => void add(i) }, "Add"))))));
+}
+
+interface PopupData { matches: ItemSummary[]; all: ItemSummary[]; tabId?: number; url?: string }
 
 async function loadUnlocked(): Promise<PopupData> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -98,10 +135,15 @@ async function loadUnlocked(): Promise<PopupData> {
     tab?.url ? send<ItemSummary[]>({ type: "itemsForUrl", url: tab.url }) : Promise.resolve([]),
     send<ItemSummary[]>({ type: "items" }),
   ]);
-  return { matches, all, tabId: tab?.id };
+  return { matches, all, tabId: tab?.id, url: tab?.url };
 }
 
-function paintUnlocked({ matches, all, tabId }: PopupData): void {
+function paintUnlocked(data: PopupData): void {
+  const { matches, all, tabId } = data;
+  const scanButton = h("button", { class: "btn", onclick: () => {
+    scanButton.disabled = true;
+    scanPage(data).catch(report).finally(() => { scanButton.disabled = false; });
+  } }, icon("qr"), "Scan QR code on this page");
   const list = h("ul", { class: "list" });
   const search = h("input", { class: "field-input", type: "search", placeholder: "Search vault", "aria-label": "Search vault" });
   const caption = h("p", { class: "caption" });
@@ -119,7 +161,7 @@ function paintUnlocked({ matches, all, tabId }: PopupData): void {
   mount(app, header(true),
     h("section", { class: "body stack" },
       h("div", { class: "search" }, icon("search"), search),
-      caption, list));
+      scanButton, caption, list));
   search.focus();
 }
 

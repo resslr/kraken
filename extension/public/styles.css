@@ -267,6 +267,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; width: 14
 
 /* Popup */
 body.popup { width: 360px; background: var(--ground); }
+body.window { width: auto; }
 .scale-bar {
   display: flex;
   align-items: center;
@@ -419,3 +420,36 @@ body.page { min-height: 100vh; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.live-code, .passkey { display: flex; align-items: center; gap: 12px; }
+.live-code { padding: 14px 0 14px 136px; border-bottom: 1px solid var(--line); }
+.live-code[hidden] { display: none; }
+.live-code code { font: 500 20px/1.2 var(--mono); }
+.live-code .muted { min-width: 3ch; font-size: 13px; font-variant-numeric: tabular-nums; }
+.live-code .tool, .passkey .tool { width: 30px; min-height: 30px; border-radius: var(--radius); }
+.passkey > span { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.passkey .muted { font-size: 12.5px; }
+
+.data-section { padding-bottom: 28px; border-bottom: 1px solid var(--line); }
+.data-section:last-child { border-bottom: 0; }
+.data-section h2, .data-section p { margin: 0; }
+.data-section h2 { font-size: 16px; font-weight: 600; }
+.data-section p { max-width: 60ch; }
+.data-section .error:empty, .data-section [role="status"]:empty { display: none; }
+input[type="file"]::file-selector-button {
+  margin-right: 12px; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 3px;
+  background: var(--steel); color: var(--text); font: inherit; cursor: pointer;
+}
+.card-body .history .stack { margin-top: 14px; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.prompt { gap: 14px; }
+.prompt h1, .popup .body h1 { margin: 0; font-size: 18px; }
+.choices { display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--field); max-height: 210px; overflow-y: auto; }
+.choice { display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; }
+.choice + .choice { border-top: 1px solid var(--line); }
+.choice:has(:checked) { background: var(--sel); }
+.choice input { margin: 0; accent-color: var(--text); }
+.choice > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.choice .muted { font-size: 12.5px; }
+@media (max-width: 900px) { .live-code { padding-left: 0; } }

@@ -5,6 +5,8 @@
   type Offer = import("./messages.js").Offer;
   type FillReply = import("./messages.js").FillReply;
   type FillResult = import("./messages.js").FillResult;
+  type PasskeyAsk = import("./messages.js").PasskeyAsk;
+  type PasskeyReply = import("./messages.js").PasskeyReply;
   type Response = import("./messages.js").Response;
 
   async function ask<T>(req: PageRequest): Promise<T> {
@@ -22,6 +24,9 @@
   const TEXT = 'input[type="text"], input[type="email"], input[type="tel"], input:not([type])';
   const looksLikeUser = (el: HTMLInputElement) =>
     el.type === "email" || /username|email/.test(el.autocomplete) || /user|login|e-?mail/i.test(`${el.name} ${el.id}`);
+
+  const wantsCode = (el: HTMLInputElement) =>
+    el.autocomplete === "one-time-code" || /otp|2fa|mfa|one.?time|(verification|auth\w*|security).?code/i.test(`${el.name} ${el.id}`);
 
   function usernameFor(password: HTMLInputElement): HTMLInputElement | undefined {
     const before = inputs(password.form ?? document, TEXT).filter((el) =>
@@ -89,9 +94,15 @@
     const fields = passwords().filter((f) => editable(f) && f.autocomplete !== "new-password");
     const password = fields.find((f) => f.autocomplete === "current-password") ?? fields[0];
     const username = password ? usernameFor(password) : inputs(document, TEXT).find((el) => visible(el) && editable(el) && looksLikeUser(el));
-    if (!password && !username) return "nofields";
-    const login = await ask<FillReply>({ type: "takeFill", nonce });
-    if (login === "choose" || login === "nomatch") return login;
+    const code = password ? undefined : inputs(document, `${TEXT}, input[type="number"]`).find((el) => visible(el) && editable(el) && wantsCode(el));
+    if (!password && !username && !code) return "nofields";
+    const login = await ask<FillReply>({ type: "takeFill", nonce, code: code !== undefined });
+    if (typeof login === "string") return login;
+    if ("code" in login) {
+      if (code) setValue(code, login.code);
+      code?.focus();
+      return "filled";
+    }
     if (username && editable(username) && login.username) setValue(username, login.username);
     if (password) setValue(password, login.password);
     (password ?? username)?.focus();
@@ -103,6 +114,20 @@
     if (msg.type !== "fill" || !msg.nonce) return false;
     fill(msg.nonce).then(reply, () => reply("nomatch"));
     return true;
+  });
+
+  // Passkey requests from webauthn.ts. A page may only open Kraken's window after a real click or key press.
+  window.addEventListener("message", (e) => {
+    const request = (e.data as { krakenPasskey?: PasskeyAsk } | null)?.krakenPasskey;
+    const port = e.ports[0];
+    if (e.source !== window || !request || !port) return;
+    if (!navigator.userActivation.isActive) return port.postMessage({ native: true });
+    port.onmessage = () => cancel();
+    const cancel = () => void ask({ type: "passkeyCancel" }).catch(() => undefined);
+    window.addEventListener("pagehide", cancel);
+    ask<PasskeyReply>({ type: "passkey", ask: request })
+      .catch((): PasskeyReply => ({ native: true }))
+      .then((reply) => { window.removeEventListener("pagehide", cancel); port.postMessage(reply); });
   });
 
   const STYLE = `

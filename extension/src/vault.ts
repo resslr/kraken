@@ -1,10 +1,12 @@
-import { copyTool, errorText, h, icon, mount, send, tool } from "./api.js";
+import { copyTool, errorText, h, icon, mount, report, send, tool } from "./api.js";
+import { scan, totpCode } from "./codes.js";
+import { dataPage, filePicker, readBackup } from "./data.js";
 import type { ItemDetail, ItemInput, ItemSummary, PersonaView, Rules, Status } from "./messages.js";
 
 const app = document.getElementById("app")!;
 
-interface View { persona: string | null; item: string | "new" | null; query: string; trash: boolean }
-const view: View = { persona: null, item: null, query: "", trash: false };
+interface View { persona: string | null; item: string | "new" | null; query: string; trash: boolean; data: boolean }
+const view: View = { persona: null, item: null, query: "", trash: false, data: false };
 let pivotFor: string | null = null;
 let dirty = false;
 let lastTouch = 0;
@@ -86,7 +88,29 @@ function renderSetup(): void {
     }
   });
   mount(app, card("Create your vault", form));
+  app.querySelector(".card-body")?.append(restoreForm());
   pw.focus();
+}
+
+function restoreForm(): HTMLElement {
+  const file = filePicker("Kraken backup", ".kraken");
+  const pw = passwordInput("Master password of the backup", "current-password");
+  const error = h("p", { class: "error", role: "alert" });
+  const button = h("button", { class: "btn", type: "submit" }, "Restore");
+  const form = h("form", { class: "stack" }, file, pw, button, error);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    button.disabled = true;
+    error.textContent = "";
+    try {
+      await send({ type: "restore", file: await readBackup(file.files![0]!), password: pw.value });
+      await render();
+    } catch (err) {
+      error.textContent = errorText(err);
+      button.disabled = false;
+    }
+  });
+  return h("details", { class: "history" }, h("summary", {}, "Restore from a backup"), form);
 }
 
 function renderUnlock(): void {
@@ -117,7 +141,7 @@ function paintMain({ status, personas, items, detail: current }: MainData): void
   const go = (patch: Partial<View>) => {
     if (!discardOk()) return;
     dirty = false;
-    Object.assign(view, patch);
+    Object.assign(view, { data: false }, patch);
     void render().catch((e) => mount(app, h("p", { class: "error" }, errorText(e))));
   };
 
@@ -136,7 +160,7 @@ function paintMain({ status, personas, items, detail: current }: MainData): void
       h("footer", { class: "identity" },
         h("span", { class: "label" }, "Identity"),
         h("code", { title: status.fingerprint ?? "" }, (status.fingerprint ?? "").slice(0, 16).replace(/(.{4})(?=.)/g, "$1 ")),
-        h("span", {}, `${status.commits ?? 0} signed commits`),
+        h("span", {}, `${status.commits ?? 0} signed commit${status.commits === 1 ? "" : "s"}`),
         status.rejected ? h("span", { class: "error" }, `${status.rejected} unreadable commit${status.rejected === 1 ? "" : "s"} kept aside`) : null,
       )));
   extra.open = !matchMedia("(max-width: 900px)").matches;
@@ -150,11 +174,12 @@ function paintMain({ status, personas, items, detail: current }: MainData): void
     h("div", { class: "wordmark" }, "Kraken"),
     h("nav", { "aria-label": "Personas" },
       h("ul", { class: "navlist" },
-        nav("All items", !view.persona && !view.trash, () => go({ persona: null, trash: false, item: null })),
-        ...personas.map((p) => nav(p.name, view.persona === p.id && !view.trash, () => go({ persona: p.id, trash: false, item: null }), p.item_count)),
+        nav("All items", !view.persona && !view.trash && !view.data, () => go({ persona: null, trash: false, item: null })),
+        ...personas.map((p) => nav(p.name, view.persona === p.id && !view.trash && !view.data, () => go({ persona: p.id, trash: false, item: null }), p.item_count)),
       ),
       personaForm,
-      h("ul", { class: "navlist secondary" }, nav("Trash", view.trash, () => go({ trash: true, item: null }))),
+      h("ul", { class: "navlist secondary" }, nav("Trash", view.trash && !view.data, () => go({ trash: true, item: null })),
+        nav("Import and backup", view.data, () => go({ data: true, trash: false, item: null }))),
     ),
     extra,
   );
@@ -187,7 +212,16 @@ function paintMain({ status, personas, items, detail: current }: MainData): void
   );
 
   const detail = h("section", { class: "detail", "aria-label": "Item" });
-  if (view.item === "new") {
+  if (view.data) {
+    detail.append(dataPage(personas, async () => {
+      const fresh = await loadMain();
+      if (!view.data) return;
+      // Keeps this page, with its result message, and updates everything around it.
+      const page = detail.firstElementChild!;
+      paintMain(fresh);
+      app.querySelector(".detail")?.replaceChildren(page);
+    }));
+  } else if (view.item === "new") {
     const persona = view.persona ?? personas[0]?.id;
     if (persona) detail.append(editor(personas, persona, null, go));
   } else if (current) {
@@ -228,7 +262,7 @@ function field(label: string, control: HTMLElement, ...tools: Node[]): HTMLEleme
     h("div", { class: "field-group" }, control, h("div", { class: "tools" }, ...tools)));
 }
 
-const FIELD_NAMES: Record<string, string> = { title: "Title", username: "Username", password: "Password", notes: "Notes", totp: "TOTP secret" };
+const FIELD_NAMES: Record<string, string> = { title: "Title", username: "Username", password: "Password", notes: "Notes", totp: "Two-factor secret" };
 
 function revealTool(input: HTMLInputElement, name: string): HTMLButtonElement {
   const btn = tool("eye", `Show ${name}`, () => {
@@ -242,6 +276,30 @@ function revealTool(input: HTMLInputElement, name: string): HTMLButtonElement {
   return btn;
 }
 
+function liveCode(secret: HTMLInputElement): HTMLElement {
+  const digits = h("code", {});
+  const left = h("span", { class: "muted" });
+  const box = h("div", { class: "live-code", hidden: true }, digits, left, copyTool("Copy two-factor code", async () => (await totpCode(secret.value)).code, "clock"));
+  let code: { code: string; expires_ms: number } | null = null;
+  const draw = async (changed = false) => {
+    if (changed || !code || code.expires_ms <= Date.now()) {
+      const from = secret.value;
+      const next = from.trim() ? await totpCode(from).catch(() => null) : null;
+      if (from !== secret.value) return;
+      code = next;
+    }
+    box.hidden = !code;
+    if (!code) return;
+    const half = Math.ceil(code.code.length / 2);
+    digits.textContent = `${code.code.slice(0, half)} ${code.code.slice(half)}`;
+    left.textContent = `${Math.max(1, Math.ceil((code.expires_ms - Date.now()) / 1000))}s`;
+  };
+  secret.addEventListener("input", () => void draw(true));
+  void draw(true);
+  const timer = setInterval(() => box.isConnected ? void draw() : clearInterval(timer), 1000);
+  return box;
+}
+
 function editor(personas: PersonaView[], personaId: string, item: ItemDetail | null, go: (p: Partial<View>) => void): HTMLElement {
   const title = h("input", { class: "title-input", value: item?.title ?? "", placeholder: "Title", "aria-label": "Title" });
   const username = h("input", { class: "field-input", value: item?.username ?? "", autocomplete: "off" });
@@ -250,7 +308,16 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
   urls.value = item?.urls.join("\n") ?? "";
   const notes = h("textarea", { class: "field-input", rows: "4" });
   notes.value = item?.notes ?? "";
-  const totp = h("input", { class: "field-input secret", type: "password", value: item?.totp ?? "", autocomplete: "off", placeholder: "otpauth:// or secret (stored only; codes not generated yet)" });
+  const totp = h("input", { class: "field-input secret", type: "password", value: item?.totp ?? "", autocomplete: "off", placeholder: "Secret key or otpauth:// address" });
+  const image = h("input", { type: "file", accept: "image/*", hidden: true });
+  image.addEventListener("change", () => {
+    const file = image.files?.[0];
+    image.value = "";
+    if (file) scan(file).then((found) => {
+      totp.value = found.uri;
+      totp.dispatchEvent(new Event("input", { bubbles: true }));
+    }).catch(report);
+  });
   const persona = h("select", { class: "field-input", "aria-label": "Persona" },
     ...personas.map((p) => {
       const o = h("option", { value: p.id }, p.name);
@@ -264,7 +331,7 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
   const error = h("p", { class: "error", role: "alert" });
 
   const reveal = revealTool(password, "password");
-  const revealTotp = revealTool(totp, "TOTP secret");
+  const revealTotp = revealTool(totp, "two-factor secret");
   const rules: Rules = { length: 24, lowercase: true, uppercase: true, digits: true, symbols: true };
   const generate = tool("regen", "Generate password", async () => {
     password.value = await send<string>({ type: "generate", rules });
@@ -280,7 +347,19 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
       field("Password", password, reveal, generate, copyTool("Copy password", () => password.value, "key")),
       field("Websites", urls),
       field("Notes", notes),
-      field("TOTP secret", totp, revealTotp),
+      field("Two-factor secret", totp, revealTotp, tool("qr", "Read a QR code from an image", () => image.click())),
+      image,
+      liveCode(totp),
+      ...(item?.passkey_list ?? []).map((p) => h("div", { class: "field" },
+        h("span", { class: "label" }, "Passkey"),
+        h("div", { class: "passkey" },
+          h("span", {}, h("strong", {}, p.rp_id), h("span", { class: "muted" }, p.user_name)),
+          item?.deleted ? null : tool("trash", `Remove the passkey for ${p.rp_id}`, async () => {
+            if (!confirm(`Remove the passkey for ${p.rp_id}? You may lose access to the account if it is your only way to sign in.`) || !discardOk()) return;
+            await send({ type: "removePasskey", item: p.item, credential: p.credential_id });
+            dirty = false;
+            go({ item: p.item });
+          })))),
     ),
   );
 

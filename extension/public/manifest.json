@@ -8,7 +8,10 @@
   "action": { "default_popup": "popup.html", "default_title": "Kraken", "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" } },
   "options_page": "vault.html",
   "background": { "service_worker": "background.js", "type": "module" },
-  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_start" }],
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_start" },
+    { "matches": ["http://*/*", "https://*/*"], "js": ["webauthn.js"], "run_at": "document_start", "world": "MAIN" }
+  ],
   "commands": { "fill-login": { "suggested_key": { "default": "Ctrl+Shift+L", "mac": "Command+Shift+L" }, "description": "Fill the login for this page" } },
   "permissions": ["storage", "unlimitedStorage", "alarms", "idle", "activeTab", "offscreen", "clipboardWrite"],
   "content_security_policy": {
