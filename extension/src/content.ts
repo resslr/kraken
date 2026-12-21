@@ -1,0 +1,192 @@
+// Runs in every web page. It never holds vault data: it reports logins the user
+// submits, and receives one login only when the user asks Kraken to fill.
+(() => {
+  type PageRequest = import("./messages.js").PageRequest;
+  type Offer = import("./messages.js").Offer;
+  type FillReply = import("./messages.js").FillReply;
+  type FillResult = import("./messages.js").FillResult;
+  type Response = import("./messages.js").Response;
+
+  async function ask<T>(req: PageRequest): Promise<T> {
+    const res = (await chrome.runtime.sendMessage(req)) as Response | undefined;
+    if (!res?.ok) throw new Error(res ? res.error : "Kraken is not responding");
+    return res.data as T;
+  }
+
+  const visible = (el: Element) =>
+    el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && el.getBoundingClientRect().width > 0;
+  const inputs = (root: ParentNode, selector: string) => [...root.querySelectorAll<HTMLInputElement>(selector)];
+  const passwords = (root: ParentNode = document) => inputs(root, 'input[type="password"]').filter(visible);
+  const editable = (el: HTMLInputElement) => !el.disabled && !el.readOnly;
+
+  const TEXT = 'input[type="text"], input[type="email"], input[type="tel"], input:not([type])';
+  const looksLikeUser = (el: HTMLInputElement) =>
+    el.type === "email" || /username|email/.test(el.autocomplete) || /user|login|e-?mail/i.test(`${el.name} ${el.id}`);
+
+  function usernameFor(password: HTMLInputElement): HTMLInputElement | undefined {
+    const before = inputs(password.form ?? document, TEXT).filter((el) =>
+      visible(el) && password.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
+    return before.findLast(looksLikeUser) ?? before.at(-1);
+  }
+
+  // Sites that ask for the username first show the password on a later step.
+  let lastUsername = "";
+  document.addEventListener("change", (e) => {
+    const el = e.target;
+    if (e.isTrusted && el instanceof HTMLInputElement && el.matches(TEXT) && looksLikeUser(el)) lastUsername = el.value;
+  }, true);
+
+  // On sign-up and change-password forms the new password is the one to keep.
+  function chosen(fields: HTMLInputElement[]): HTMLInputElement | undefined {
+    const filled = fields.filter((f) => f.value);
+    const [a, b] = filled.slice(-2);
+    return filled.find((f) => f.autocomplete === "new-password") ?? (a && b && a.value === b.value ? a : filled[0]);
+  }
+
+  let submitted: HTMLInputElement | null = null;
+  function capture(scope: ParentNode): void {
+    const password = chosen(passwords(scope));
+    if (!password) return;
+    submitted = password;
+    void ask({ type: "captured", username: usernameFor(password)?.value || lastUsername, password: password.value })
+      .catch(() => undefined);
+  }
+
+  document.addEventListener("submit", (e) => {
+    if (e.target instanceof HTMLFormElement) capture(e.target);
+  }, true);
+  document.addEventListener("click", (e) => {
+    const button = e.isTrusted && e.target instanceof Element && e.target.closest('button, input[type="submit"], [role="button"]');
+    if (button) capture(button.closest("form") ?? document);
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.isTrusted && e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.type === "password") {
+      capture(e.target.form ?? document);
+    }
+  }, true);
+
+  // A login counts as accepted once the page stops asking for a password.
+  let watching = 0;
+  function offerWhenDone(): void {
+    clearInterval(watching);
+    const until = Date.now() + 60_000;
+    watching = window.setInterval(() => {
+      if (Date.now() > until) return clearInterval(watching);
+      if (document.readyState !== "complete" || submitted?.isConnected && visible(submitted) || passwords().length) return;
+      clearInterval(watching);
+      void ask<Offer | null>({ type: "offer" }).then((o) => { if (o) banner(o); }, () => undefined);
+    }, 500);
+  }
+
+  function setValue(el: HTMLInputElement, value: string): void {
+    // Frameworks override the value property, so use the native setter.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  async function fill(nonce: string): Promise<FillResult> {
+    const fields = passwords().filter((f) => editable(f) && f.autocomplete !== "new-password");
+    const password = fields.find((f) => f.autocomplete === "current-password") ?? fields[0];
+    const username = password ? usernameFor(password) : inputs(document, TEXT).find((el) => visible(el) && editable(el) && looksLikeUser(el));
+    if (!password && !username) return "nofields";
+    const login = await ask<FillReply>({ type: "takeFill", nonce });
+    if (login === "choose" || login === "nomatch") return login;
+    if (username && editable(username) && login.username) setValue(username, login.username);
+    if (password) setValue(password, login.password);
+    (password ?? username)?.focus();
+    return "filled";
+  }
+
+  chrome.runtime.onMessage.addListener((msg: { type: string; nonce?: string }, _sender, reply: (r: FillResult) => void) => {
+    if (msg.type === "checkOffer") offerWhenDone();
+    if (msg.type !== "fill" || !msg.nonce) return false;
+    fill(msg.nonce).then(reply, () => reply("nomatch"));
+    return true;
+  });
+
+  const STYLE = `
+    :host { color-scheme: light dark; }
+    .card {
+      --panel: #f9f8f6; --line: #c2bfb8; --text: #1d1c1a; --text-2: #67645e; --field: #fff; --hover: #ebe9e5; --focus: #1d1c1a; --error: #b3232d;
+      box-sizing: border-box; width: 320px; padding: 16px; border: 1px solid var(--line); border-radius: 6px;
+      background: var(--panel); color: var(--text); font: 14px/1.4 system-ui, sans-serif;
+      box-shadow: 0 10px 28px -10px rgba(29, 28, 26, 0.3), 0 2px 5px rgba(29, 28, 26, 0.08);
+    }
+    p { margin: 0; overflow-wrap: anywhere; }
+    .title { font-weight: 600; font-size: 15px; }
+    .sub { margin-top: 2px; font-size: 13px; color: var(--text-2); }
+    label { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; color: var(--text-2); }
+    select { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; }
+    .actions { display: flex; gap: 8px; margin-top: 14px; }
+    button { min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
+    button.primary { border-color: #8f1a23; background: #b3232d; color: #fff; }
+    button:disabled { opacity: 0.6; cursor: progress; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .error { margin-top: 10px; font-size: 13px; color: var(--error); }
+    .error:empty { display: none; }
+    @media (hover: hover) and (pointer: fine) { button:hover { background: var(--hover); } button.primary:hover { background: #a01f28; } }
+    @media (prefers-color-scheme: dark) {
+      .card { --panel: #1d1d1c; --line: #45433f; --text: #ecebe7; --text-2: #a09d96; --field: #121211; --hover: #2a2927; --focus: #ecebe7; --error: #ea5a63; }
+    }`;
+
+  let host: HTMLElement | null = null;
+  function banner(offer: Offer): void {
+    if (host?.isConnected) return;
+    host = document.createElement("div");
+    host.popover = "manual";
+    host.style.cssText = "position:fixed!important;inset:16px 16px auto auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;overflow:visible!important";
+    const root = host.attachShadow({ mode: "closed" });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(STYLE);
+    root.adoptedStyleSheets = [sheet];
+
+    const make = (tag: string, className: string, text = "") => {
+      const el = document.createElement(tag);
+      el.className = className;
+      el.textContent = text;
+      return el;
+    };
+    const card = make("div", "card");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", "Kraken");
+    const update = offer.kind === "update";
+    const save = make("button", "primary", update ? "Update" : "Save") as HTMLButtonElement;
+    const dismiss = make("button", "", "Not now") as HTMLButtonElement;
+    const error = make("p", "error");
+    error.setAttribute("role", "alert");
+    const persona = document.createElement("select");
+    for (const p of offer.personas) persona.append(new Option(p.name, p.id));
+
+    const actions = make("div", "actions");
+    actions.append(save, dismiss);
+    card.append(
+      make("p", "title", update ? `Update the password for ${offer.title}?` : "Save this login to Kraken?"),
+      ...[offer.username, offer.host].filter(Boolean).map((line) => make("p", "sub", line)));
+    if (!update && offer.personas.length > 1) {
+      const label = make("label", "", "Persona");
+      label.append(persona);
+      card.append(label);
+    }
+    card.append(actions, error);
+    root.append(card);
+
+    // Only real clicks count, so page scripts cannot press these buttons.
+    const decide = (accept: boolean) => async (e: Event) => {
+      if (!e.isTrusted) return;
+      save.disabled = dismiss.disabled = true;
+      try {
+        await ask({ type: "decide", accept, persona: persona.value || undefined });
+        host?.remove();
+      } catch (err) {
+        error.textContent = err instanceof Error ? err.message : String(err);
+        dismiss.disabled = false;
+        if (!accept) host?.remove();
+      }
+    };
+    save.addEventListener("click", decide(true));
+    dismiss.addEventListener("click", decide(false));
+    document.documentElement.append(host);
+    host.showPopover();
+  }
+})();

@@ -1,5 +1,5 @@
-import init, { Session, generatePassword } from "./wasm/kraken_wasm.js";
-import type { ItemDetail, ItemSummary, PersonaView, Request, Response, Status } from "./messages.js";
+import init, { Session, generatePassword, sameSite } from "./wasm/kraken_wasm.js";
+import type { FillReply, FillResult, ItemDetail, ItemSummary, Offer, PageRequest, PersonaView, Request, Response, Status } from "./messages.js";
 
 const AUTOLOCK_MINUTES = 15;
 const ready = init({ module_or_path: chrome.runtime.getURL("wasm/kraken_wasm_bg.wasm") });
@@ -7,6 +7,15 @@ let session: Session | null = null;
 // Bumped by every lock and unlock, so a resume that started before one is discarded.
 let epoch = 0;
 let resuming: Promise<Session | null> | null = null;
+
+const OFFER_MS = 2 * 60_000;
+const GRANT_MS = 10_000;
+// Held in memory only, and dropped on lock.
+let pending: { tabId: number; url: string; username: string; password: string; expires: number } | null = null;
+let grant: { nonce: string; tabId: number; id: string | null; expires: number } | null = null;
+
+// By default content scripts can read local storage, where the encrypted vault is.
+void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 
 function toB64(bytes: Uint8Array): string {
   let s = "";
@@ -70,6 +79,8 @@ async function resume(): Promise<Session | null> {
 
 async function lock(): Promise<void> {
   epoch++;
+  forget();
+  grant = null;
   session?.free();
   session = null;
   await chrome.storage.session.remove("accountKey");
@@ -154,9 +165,92 @@ async function handle(req: Request): Promise<unknown> {
       await chrome.storage.session.set({ accountKey: toB64(s.accountKey()) });
       return;
     }
+    case "grantFill":
+      await unlocked();
+      return newGrant(req.tabId, req.id);
     case "generate": {
       const r = req.rules;
       return generatePassword(r.length, r.lowercase, r.uppercase, r.digits, r.symbols);
+    }
+  }
+}
+
+function onTabUpdated(tabId: number, change: { status?: string }): void {
+  if (tabId !== pending?.tabId || change.status !== "complete") return;
+  chrome.tabs.sendMessage(tabId, { type: "checkOffer" }, { frameId: 0 }).catch(() => undefined);
+}
+
+function forget(): void {
+  pending = null;
+  chrome.tabs.onUpdated.removeListener(onTabUpdated);
+}
+
+function newGrant(tabId: number, id: string | null): string {
+  grant = { nonce: crypto.randomUUID(), tabId, id, expires: Date.now() + GRANT_MS };
+  return grant.nonce;
+}
+
+type LoginMatch = { kind: "known" } | { kind: "update"; id: string; title: string } | { kind: "new" };
+const matchLogin = (s: Session, p: { url: string; username: string; password: string }) =>
+  JSON.parse(s.matchLogin(p.url, p.username, p.password)) as LoginMatch;
+
+// Web pages are untrusted: url and tabId come from Chrome, never from the message.
+// Only a user's own action (a fill or a save) counts as activity for auto-lock.
+async function handlePage(req: PageRequest, url: string, tabId: number): Promise<unknown> {
+  await ready;
+  switch (req.type) {
+    case "captured": {
+      const s = await current();
+      const { username, password } = req;
+      if (!s || typeof username !== "string" || typeof password !== "string" || !password) return;
+      if (username.length > 1024 || password.length > 1024) return;
+      const login = { tabId, url, username: username.trim(), password, expires: Date.now() + OFFER_MS };
+      forget();
+      if (matchLogin(s, login).kind === "known") return;
+      pending = login;
+      chrome.tabs.onUpdated.addListener(onTabUpdated);
+      // The next page may already have loaded if this worker had to start first.
+      onTabUpdated(tabId, { status: "complete" });
+      return;
+    }
+    case "offer": {
+      const s = await current();
+      if (pending && pending.expires < Date.now()) forget();
+      if (!s || pending?.tabId !== tabId || !sameSite(pending.url, url)) return null;
+      const match = matchLogin(s, pending);
+      if (match.kind === "known") return forget(), null;
+      const host = new URL(pending.url).host;
+      return {
+        kind: match.kind, host, username: pending.username, title: match.kind === "update" ? match.title || host : host,
+        personas: match.kind === "new" ? (JSON.parse(s.personas()) as PersonaView[]).map(({ id, name }) => ({ id, name })) : [],
+      } satisfies Offer;
+    }
+    case "decide": {
+      const login = pending;
+      if (!login || login.tabId !== tabId || !sameSite(login.url, url)) throw new Error("This login is no longer available to save");
+      if (!req.accept) return forget();
+      await mutate((s, now) => {
+        const match = matchLogin(s, login);
+        if (match.kind === "update") return s.updateItem(match.id, JSON.stringify({ password: login.password }), now);
+        if (match.kind === "known") return;
+        const { host, origin } = new URL(login.url);
+        const persona = req.persona ?? (JSON.parse(s.personas()) as PersonaView[])[0]?.id;
+        if (!persona) throw new Error("No persona to save to");
+        s.createItem(persona, JSON.stringify({ title: host.replace(/^www\./, ""), username: login.username, password: login.password, urls: [origin] }), now);
+      });
+      return forget();
+    }
+    case "takeFill": {
+      const g = grant;
+      grant = null;
+      if (!g || g.nonce !== req.nonce || g.tabId !== tabId || g.expires < Date.now()) return "nomatch" satisfies FillReply;
+      const s = await unlocked();
+      const matches = JSON.parse(s.itemsForUrl(url)) as ItemSummary[];
+      if (!g.id && matches.length > 1) return "choose" satisfies FillReply;
+      const item = g.id ? matches.find((i) => i.id === g.id) : matches[0];
+      if (!item) return "nomatch" satisfies FillReply;
+      const { username, password } = JSON.parse(s.item(item.id)) as ItemDetail;
+      return { username, password } satisfies FillReply;
     }
   }
 }
@@ -169,14 +263,31 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-chrome.runtime.onMessage.addListener((msg: Request, sender, sendResponse: (r: Response) => void) => {
-  // Only the extension's own pages may talk to the vault; content scripts and web pages may not.
-  if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
-  serial(() => handle(msg)).then(
+chrome.runtime.onMessage.addListener((msg: Request | PageRequest, sender, sendResponse: (r: Response) => void) => {
+  const { url, tab } = sender;
+  if (sender.id !== chrome.runtime.id || !url) return false;
+  let run: () => Promise<unknown>;
+  // The full API is for the extension's own pages; a web page's top frame gets handlePage only.
+  if (url.startsWith(chrome.runtime.getURL(""))) run = () => handle(msg as Request);
+  else if (/^https?:/.test(url) && tab?.id !== undefined && sender.frameId === 0) {
+    const tabId = tab.id;
+    run = () => handlePage(msg as PageRequest, url, tabId);
+  } else return false;
+  serial(run).then(
     (data) => sendResponse({ ok: true, data }),
     (e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }),
   );
   return true;
+});
+
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  if (command !== "fill-login" || tab?.id === undefined) return;
+  const tabId = tab.id;
+  const nonce = await serial(async () => (await current()) ? newGrant(tabId, null) : null);
+  const result = nonce && await chrome.tabs.sendMessage(tabId, { type: "fill", nonce }, { frameId: 0 })
+    .catch(() => null) as FillResult | null;
+  // Locked, several logins, or nothing to fill: let the user continue in the popup.
+  if (result !== "filled") await chrome.action.openPopup().catch(() => undefined);
 });
 
 async function clearClipboard(): Promise<void> {

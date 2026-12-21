@@ -19,8 +19,8 @@ Post-quantum hybrid cryptography (X25519 + ML-KEM-768 key exchange, Ed25519 + ML
 Used inside the browser: a 360px toolbar popup for the quick job (find the login for this site, copy username or password) and a full-tab vault page for managing personas and items. Sessions are short and frequent; the vault auto-locks after 15 minutes or when the OS locks, so unlock is a daily ritual.
 
 ## Capabilities and Constraints
-- Built today: create/unlock/lock, personas, item editor (title, username, password, websites, notes, TOTP secret stored only), password generator, password history, trash, site matching in the popup, copy to clipboard.
-- Not built: sync server, autofill, sharing, social recovery, TOTP code generation, import, breach checks. Never present these as working.
+- Built today: create/unlock/lock, personas, item editor (title, username, password, websites, notes, TOTP secret stored only), password generator, password history, trash, site matching in the popup, copy to clipboard, autofill on request, offer to save or update a login after sign-in.
+- Not built: sync server, sharing, social recovery, TOTP code generation, import, breach checks. Never present these as working.
 - Chrome MV3 extension; vanilla TypeScript building DOM with a small `h()` helper, no framework, no bundler, no innerHTML. Strict extension CSP: no remote fonts, scripts, or images.
 - Pre-alpha and unaudited.
 

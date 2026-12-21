@@ -50,6 +50,25 @@ export type Request =
   | { type: "deleteItem"; id: string }
   | { type: "restoreItem"; id: string }
   | { type: "changePassword"; current: string; next: string }
-  | { type: "generate"; rules: Rules };
+  | { type: "generate"; rules: Rules }
+  | { type: "grantFill"; tabId: number; id: string };
+
+/** The only requests a web page's content script may make. */
+export type PageRequest =
+  | { type: "captured"; username: string; password: string }
+  | { type: "offer" }
+  | { type: "decide"; accept: boolean; persona?: string }
+  | { type: "takeFill"; nonce: string };
+
+export interface Offer {
+  kind: "new" | "update";
+  title: string;
+  username: string;
+  host: string;
+  personas: { id: string; name: string }[];
+}
+
+export type FillReply = { username: string; password: string } | "choose" | "nomatch";
+export type FillResult = "filled" | "nofields" | "choose" | "nomatch";
 
 export type Response = { ok: true; data: unknown } | { ok: false; error: string };

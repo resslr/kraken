@@ -8,9 +8,9 @@
 
 - Rust core (`crates/kraken-core`): Argon2id, XChaCha20-Poly1305, X-Wing hybrid KEM (X25519 + ML-KEM-768), hybrid Ed25519 + ML-DSA-65 signatures, personas, a signed append-only commit log with deterministic merge, password generator.
 - WebAssembly bindings (`crates/kraken-wasm`).
-- Chrome MV3 extension (`extension/`): create/unlock/lock, personas, item editor with password history, trash, popup with site matching and copy, 15-minute and OS-lock auto-lock.
+- Chrome MV3 extension (`extension/`): create/unlock/lock, personas, item editor with password history, trash, popup with site matching and copy, autofill on request (popup button or keyboard shortcut), an offer to save or update a login after you sign in, 15-minute and OS-lock auto-lock.
 
-Not built yet: sync server, autofill, sharing, social recovery, TOTP codes, import, breach checks. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Not built yet: sync server, sharing, social recovery, TOTP codes, import, breach checks. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Build
 

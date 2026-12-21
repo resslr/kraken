@@ -5,14 +5,14 @@ Draft written from the code and docs on 2026-12-21. Not yet reviewed by an owner
 
 ## System
 Kraken is a local-first password manager (MIT, pre-alpha, unaudited). The Rust core (`crates/kraken-core`) holds the crypto, the vault file format and a hybrid-signed commit log. `crates/kraken-wasm` exposes it to a Chrome MV3 extension (`extension/`). The extension's service worker holds the unlocked session; the popup and the full-tab vault page talk to it by `chrome.runtime` messages.
-It runs only inside the user's browser profile; there is no server. The sync server, autofill, sharing and device enrollment are not built (README, ARCHITECTURE roadmap), so no code reaches the network.
-The manifest declares no content scripts, no `externally_connectable` and no host permissions.
+It runs only inside the user's browser profile; there is no server. The sync server, sharing and device enrollment are not built (README, ARCHITECTURE roadmap), so no code reaches the network.
+The manifest declares one content script (`content.js`, top frame of every http and https page), no `externally_connectable` and no `host_permissions`.
 One person uses one browser profile and one vault (assumed).
 Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` modules, `extension/dist` and `extension/src/wasm` (build output, gitignored), `.impeccable/`, `DESIGN.md`, `PRODUCT.md`.
 
 ## Principals
-- P1 Web pages and sites the user visits: any origin. Controls: the active tab's URL, which the popup sends as `itemsForUrl`; page content. Trusted for: nothing.
-- P2 Other extensions and content scripts in the same browser: Controls: messages they can send to Kraken's runtime. Trusted for: nothing.
+- P1 Web pages and sites the user visits: any origin. Controls: the active tab's URL, which the popup sends as `itemsForUrl`; page content, including the DOM the content script reads and fills. Trusted for: nothing.
+- P2 Other extensions and content scripts in the same browser: Controls: messages they can send to Kraken's runtime. This includes Kraken's own `content.js` if its renderer is compromised. Trusted for: nothing.
 - P3 Holder of a copy of the vault file or a storage dump (stolen disk, backup, synced profile): Controls: nothing at rest; can read `chrome.storage.local`. With write access it controls every byte of the vault file (header, KDF params, wrapped keys, commits) that `unlock`/`resume` parse. Trusted for: nothing.
 - P4 Future sync server and other replicas (not built): Controls: the `SignedCommit` list passed to `Vault::merge`. Trusted for: relaying ciphertext only (ARCHITECTURE "Local-first").
 - P5 Build and dependency supply chain: crate and npm authors, registries. Controls: code in `Cargo.lock` and `extension/bun.lock` dependencies, the fonts copied into `dist`. Trusted for: the pinned versions (assumed).
@@ -33,6 +33,7 @@ Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` mod
 - W5 The account key or decrypted data written anywhere but `chrome.storage.session`, or still usable after lock, the 15-minute auto-lock or the OS screen lock. Where: S1. Why: ARCHITECTURE "Extension".
 - W6 Two replicas that merge the same commits reach different state, or a concurrent same-field edit is lost instead of going to history. Where: S3. Why: ARCHITECTURE "Commit log".
 - W7 Script execution or markup injection in the popup or vault page from item or persona data. Where: S5. Why: extension pages hold the decrypted vault (assumed).
+- W9 A login filled or released without a user action, into a page it is not saved for, into a frame, or more than once per grant; or a typed login offered in another tab or on another site. Where: S1, S7. Why: ARCHITECTURE "Extension", Autofill and Saving a login.
 - W8 A crafted vault file or commit that panics the wasm module, exhausts memory or hangs unlock. Where: S2, S3. Why: A5 (assumed).
 
 ## Not wanted
@@ -52,12 +53,14 @@ Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` mod
   Reason: stated design and limitation. Source: docs/ARCHITECTURE.md "What is and isn't post-quantum", "Known limitations".
 - N8 Commit size (about 3.4 KB per signature) and the absence of log compaction.
   Reason: known limitation, Roadmap item 7. Source: docs/ARCHITECTURE.md "Known limitations".
-- N9 The absence of a feature listed as not built (sync server, autofill, sharing, social recovery, TOTP codes, import, breach checks, Firefox support).
+- N10 A page reading a login the user chose to fill into it, or covering, removing or imitating the save prompt.
+  Reason: accepted risk. Source: docs/ARCHITECTURE.md "Threat model", Not defended.
+- N9 The absence of a feature listed as not built (sync server, sharing, social recovery, TOTP codes, import, breach checks, Firefox support).
   Reason: not built. Source: README.md "What works today"; docs/ARCHITECTURE.md Roadmap.
 
 ## Validation
 - V1 A finding names the principal (P1–P5), the input it controls (message, vault-file bytes, commit list, tab URL, dependency), and the path from the entry point to the sink with file and symbol.
-- V2 A finding against S1 shows how the sender passes the check in the `chrome.runtime.onMessage` listener; Kraken declares no content scripts or `externally_connectable` in `extension/public/manifest.json`.
+- V2 A finding against S1 shows how the sender passes the check in the `chrome.runtime.onMessage` listener; `extension/public/manifest.json` declares no `externally_connectable`, and `content.js` may send only `PageRequest` messages.
 - V3 A crypto or log finding gives concrete input bytes or a Rust test that fails against current code. Core tests: `cargo test` at the repository root.
 - V4 Extension checks: `cd extension && bun install && bun run build && bun run test` (smoke test of the wasm build) and `bun run typecheck`.
 - V5 A denial of service counts only if P1–P4 can cause it without the owner's help (assumed).
@@ -65,13 +68,13 @@ Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` mod
 ## Surfaces
 ### S1 Service worker message handler and session
 - paths: `extension/src/background.ts`, `extension/src/messages.ts`, `extension/public/manifest.json`
-- reached by: P2 (rejected), P6 through the popup and vault page
+- reached by: P1 and P2 through `content.js` (`PageRequest` only), P6 through the popup and vault page
 - input: `Request` objects (`type`, passwords, ids, persona names, item fields, generator rules), sender metadata
 - invariants:
-  - I1 A message is handled only if `sender.id` is Kraken's runtime id and `sender.url` starts with Kraken's extension origin. Enforced: `extension/src/background.ts` `chrome.runtime.onMessage.addListener` callback.
+  - I1 `handle` serves only senders whose `sender.id` is Kraken's runtime id and whose `sender.url` starts with Kraken's extension origin. Kraken's content script in the top frame of an http(s) tab reaches `handlePage` only. Enforced: `extension/src/background.ts` `chrome.runtime.onMessage.addListener` callback.
   - I2 `chrome.storage.local` holds only the output of `Session.export()` under `vault`. Enforced: `extension/src/background.ts` `persist`.
   - I3 The account key is stored only in `chrome.storage.session` and is removed, with the in-memory session freed, on lock. Enforced: `extension/src/background.ts` `remember`, `lock`.
-  - I4 Every vault-reading or mutating request resets the 15-minute alarm, and the alarm or an idle state of `locked` calls `lock`. Enforced: `extension/src/background.ts` `unlocked`, `touch`, `chrome.alarms.onAlarm` and `chrome.idle.onStateChanged` listeners.
+  - I4 Every vault-reading or mutating request from an extension page, and every fill or save, resets the 15-minute alarm, and the alarm or an idle state of `locked` calls `lock`. Enforced: `extension/src/background.ts` `unlocked`, `touch`, `chrome.alarms.onAlarm` and `chrome.idle.onStateChanged` listeners.
   - I5 `create` refuses when a vault already exists. Enforced: `extension/src/background.ts` `handle` case `"create"`.
   - I6 Extension pages run only bundled script and load only their own resources: `default-src 'self'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. Enforced: `extension/public/manifest.json` `content_security_policy`.
   - I30 A copied secret is blanked from the clipboard 30 seconds later, whether or not the page that copied it is still open. Enforced: `extension/src/api.ts` `copy`; `extension/src/background.ts` `clearClipboard`; `extension/src/offscreen.ts`.
@@ -126,6 +129,17 @@ Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` mod
   - I23 Items are created only in an existing persona and updated only if the item exists. Enforced: `crates/kraken-core/src/vault.rs` `create_item`, `update_item`.
   - I24 Generated passwords are 8–128 characters, drawn by rejection sampling from the OS/WebCrypto RNG. Enforced: `crates/kraken-core/src/generator.rs` `generate`, `uniform_index`.
 - sinks: DOM construction, `navigator.clipboard.writeText` (`copy`), `chrome.tabs.create`
+
+### S7 Content script, autofill and saving logins
+- paths: `extension/src/content.ts`, `extension/src/background.ts`, `crates/kraken-core/src/vault.rs`
+- reached by: P1 (page DOM and events), P2, P6 (Fill, the shortcut, the save prompt)
+- input: `PageRequest` objects, typed usernames and passwords, page DOM; `sender.url` and `sender.tab.id` from Chrome
+- invariants:
+  - I32 A login is released only against a random single-use grant made by the popup or the shortcut, for the same tab, within 10 seconds, and only if the item matches `sender.url`. Enforced: `extension/src/background.ts` `newGrant`, `handlePage` case `"takeFill"`.
+  - I33 A captured login stays in worker memory, is offered only in its own tab and on the same site, and is dropped on lock. Enforced: `extension/src/background.ts` `handlePage`, `forget`, `lock`; `crates/kraken-core/src/vault.rs` `same_site`.
+  - I34 The save prompt acts only on trusted events, sits in a closed shadow root, and never contains the password. Enforced: `extension/src/content.ts` `banner`.
+  - I35 Content scripts cannot read `chrome.storage.local` or `chrome.storage.session`. Enforced: `extension/src/background.ts` `setAccessLevel`; Chrome's default for session storage.
+- sinks: page input values, `Session.createItem`, `Session.updateItem`
 
 ### S6 Build and dependencies
 - paths: `Cargo.toml`, `Cargo.lock`, `crates/*/Cargo.toml`, `extension/package.json`, `extension/bun.lock`, `extension/scripts/build.ts`, `extension/tsconfig.json`

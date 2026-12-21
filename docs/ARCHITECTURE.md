@@ -64,8 +64,11 @@ commit id    = SHA-256("kraken/v1/commit-id" || body)
 
 ## Extension
 
-- The service worker holds the unlocked session. Only extension pages may message it. Requests from content scripts and web pages are rejected by checking the sender URL.
-- `chrome.storage.local` holds only the encrypted vault file.
+- The service worker holds the unlocked session. The full message API is for extension pages only, checked by sender URL. The content script in a tab's top frame gets four narrow requests (`PageRequest`): report a submitted login, ask whether to offer saving it, answer that offer, and redeem a fill. The page address and tab always come from Chrome, never from the message.
+- The content script runs on every http and https page. That is what lets Kraken notice a sign-in, and it is why Chrome warns that the extension can read data on all sites.
+- **Autofill** happens only when the user asks, with Fill in the popup or the keyboard shortcut, never on page load. Each request creates a single-use grant tied to one tab that expires after 10 seconds. The worker matches the page's address again before releasing one username and password. Hidden fields and frames are not filled, so logins inside an embedded frame need copy and paste.
+- **Saving a login.** A submitted login is held in the worker's memory, never written to disk unencrypted, until the user answers, another login replaces it, or the vault locks. It is offered for two minutes, only in the same tab and on the same registrable domain, once the page stops showing a password field. That is a guess at success, so a site that shows no password field after a failed login can trigger an offer. Nothing is captured while the vault is locked.
+- `chrome.storage.local` holds only the encrypted vault file, and content scripts are denied access to it.
 - While unlocked, the account key is kept in `chrome.storage.session`. That storage is memory-backed, cleared when the browser exits, and unreadable by content scripts. It lets the session survive service-worker restarts.
 - Auto-lock happens after 15 minutes without vault activity (typing in the editor counts), and when the OS screen locks. Open vault tabs and popups replace their decrypted content with the unlock screen the moment the vault locks.
 - Copied passwords, TOTP secrets and earlier values are blanked from the clipboard 30 seconds later by an offscreen document, which needs the `clipboardWrite` permission. The clear is unconditional, so anything copied after them in that window is blanked too.
@@ -76,11 +79,12 @@ commit id    = SHA-256("kraken/v1/commit-id" || body)
 Defended:
 - **Stolen vault file or storage dump.** The attacker gets only ciphertext and must run an offline Argon2id guessing attack against the master password.
 - **Forged or altered commits.** These are rejected by signature and hash checks.
-- **Web pages and content scripts.** They cannot query the vault.
+- **Web pages.** They cannot query the vault. A page gets a login only when the user fills it there, and only if the login is saved for that site.
 
 Not defended (yet or by design):
 - **Malware on the device**, or a compromised browser while the vault is unlocked.
 - **Rollback.** Someone with write access to browser storage can replace the vault with an older copy. Detecting that requires another replica or the sync server to remember the newest heads.
+- **A malicious or compromised page the user fills.** Its scripts can read whatever is typed or filled into it. A page can also cover or remove the save prompt, or show a fake one; the prompt never asks for the master password.
 - **Metadata.** Persona IDs, commit count, timing, Lamport values and ciphertext sizes are visible to anyone holding the vault file.
 
 ## Known limitations
@@ -96,7 +100,7 @@ Not defended (yet or by design):
 
 1. `kraken-server`: account login with the server-auth key, commit relay, and head tracking for rollback detection.
 2. Per-device identities, device enrollment via X-Wing, and revocation.
-3. Autofill content script with strict origin matching.
+3. Autofill inside login frames, with a check on both the frame and the page around it.
 4. Persona sharing: wrap the persona key to the recipient's X-Wing key.
 5. Social recovery: Shamir secret sharing of the account key.
 6. TOTP code generation, import from Bitwarden/1Password/CSV, and breach checks via HIBP k-anonymity.

@@ -1,5 +1,5 @@
 import { copyTool, errorText, h, icon, mount, send } from "./api.js";
-import type { ItemDetail, ItemSummary, Status } from "./messages.js";
+import type { FillResult, ItemDetail, ItemSummary, Status } from "./messages.js";
 
 const app = document.getElementById("app")!;
 
@@ -56,13 +56,33 @@ function renderLocked(): void {
   input.focus();
 }
 
-function row(item: ItemSummary): HTMLElement {
+const FILL_ERRORS: Record<Exclude<FillResult, "filled">, string> = {
+  nofields: "No login fields found on this page.",
+  nomatch: "This login does not match the page.",
+  choose: "Choose which login to fill.",
+};
+
+async function fill(id: string, tabId: number): Promise<void> {
+  const nonce = await send<string>({ type: "grantFill", id, tabId });
+  let result: FillResult;
+  try {
+    result = await chrome.tabs.sendMessage(tabId, { type: "fill", nonce }, { frameId: 0 });
+  } catch {
+    throw new Error("Reload the page, then try again.");
+  }
+  if (result !== "filled") throw new Error(FILL_ERRORS[result]);
+  window.close();
+}
+
+function row(item: ItemSummary, tabId?: number): HTMLElement {
   const password = async () => (await send<ItemDetail>({ type: "item", id: item.id })).password;
   return h("li", { class: "row" },
     h("div", { class: "row-main" },
       h("strong", {}, item.title || "(untitled)"),
       h("span", { class: "muted" }, item.username),
     ),
+    tabId === undefined ? null
+      : h("button", { class: "btn", "aria-label": `Fill ${item.title || "login"}`, onclick: () => void fill(item.id, tabId) }, "Fill"),
     h("div", { class: "tools pivot" },
       item.username ? copyTool(`Copy username for ${item.title}`, () => item.username, "user") : null,
       copyTool(`Copy password for ${item.title}`, password, "key"),
@@ -70,7 +90,7 @@ function row(item: ItemSummary): HTMLElement {
   );
 }
 
-interface PopupData { matches: ItemSummary[]; all: ItemSummary[] }
+interface PopupData { matches: ItemSummary[]; all: ItemSummary[]; tabId?: number }
 
 async function loadUnlocked(): Promise<PopupData> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -78,10 +98,10 @@ async function loadUnlocked(): Promise<PopupData> {
     tab?.url ? send<ItemSummary[]>({ type: "itemsForUrl", url: tab.url }) : Promise.resolve([]),
     send<ItemSummary[]>({ type: "items" }),
   ]);
-  return { matches, all };
+  return { matches, all, tabId: tab?.id };
 }
 
-function paintUnlocked({ matches, all }: PopupData): void {
+function paintUnlocked({ matches, all, tabId }: PopupData): void {
   const list = h("ul", { class: "list" });
   const search = h("input", { class: "field-input", type: "search", placeholder: "Search vault", "aria-label": "Search vault" });
   const caption = h("p", { class: "caption" });
@@ -92,7 +112,7 @@ function paintUnlocked({ matches, all }: PopupData): void {
       : matches;
     caption.textContent = q ? `${items.length} result${items.length === 1 ? "" : "s"}` : "Saved for this site";
     const empty = q ? "No matches." : "Nothing saved for this site. Search to find any login.";
-    mount(list, ...(items.length ? items.map(row) : [h("li", { class: "empty" }, empty)]));
+    mount(list, ...(items.length ? items.map((i) => row(i, q ? undefined : tabId)) : [h("li", { class: "empty" }, empty)]));
   };
   search.addEventListener("input", draw);
   draw();
