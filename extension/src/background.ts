@@ -148,8 +148,12 @@ async function handle(req: Request): Promise<unknown> {
       return mutate((s, now) => s.deleteItem(req.id, now));
     case "restoreItem":
       return mutate((s, now) => s.restoreItem(req.id, now));
-    case "changePassword":
-      return mutate((s) => s.changePassword(req.current, req.next));
+    case "changePassword": {
+      // The account key is replaced, so the stored session key must follow it.
+      const s = await mutate((s, now) => { s.changePassword(req.current, req.next, now); return s; });
+      await chrome.storage.session.set({ accountKey: toB64(s.accountKey()) });
+      return;
+    }
     case "generate": {
       const r = req.rules;
       return generatePassword(r.length, r.lowercase, r.uppercase, r.digits, r.symbols);

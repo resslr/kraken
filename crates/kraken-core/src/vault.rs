@@ -16,6 +16,7 @@ pub const MIN_PASSWORD_CHARS: usize = 12;
 pub const MAX_FILE_BYTES: usize = 128 * 1024 * 1024;
 const AAD_ACCOUNT_KEY: &[u8] = b"kraken/v1/account-key";
 const AAD_IDENTITY: &[u8] = b"kraken/v1/identity-seeds";
+const AAD_PREVIOUS_KEYS: &[u8] = b"kraken/v1/previous-account-keys";
 
 #[derive(Serialize, Deserialize)]
 struct VaultFile {
@@ -28,6 +29,9 @@ struct VaultFile {
     identity: PublicIdentity,
     #[serde(with = "serde_bytes")]
     wrapped_identity: Vec<u8>,
+    // Absent in files whose password never changed.
+    #[serde(default, with = "serde_bytes")]
+    wrapped_previous_keys: Vec<u8>,
     commits: Vec<SignedCommit>,
 }
 
@@ -96,6 +100,8 @@ pub struct Vault {
     wrapped_account_key: Vec<u8>,
     wrapped_identity: Vec<u8>,
     account_key: Key32,
+    // Newest first; only used to read history.
+    previous_keys: Vec<Key32>,
     identity: Identity,
     log: Log,
     state: State,
@@ -147,6 +153,7 @@ impl Vault {
             wrapped_account_key: aead::seal(&master.encryption, AAD_ACCOUNT_KEY, account_key.as_ref())?,
             wrapped_identity: aead::seal(&account_key, AAD_IDENTITY, &seed_bytes)?,
             account_key,
+            previous_keys: Vec::new(),
             identity: Identity::from_seeds(seeds)?,
             log: Log::default(),
             state: State::default(),
@@ -188,12 +195,26 @@ impl Vault {
         if identity.public != file.identity {
             return Err(Error::Crypto);
         }
+        let previous_keys = if file.wrapped_previous_keys.is_empty() {
+            Vec::new()
+        } else {
+            let bytes = Zeroizing::new(aead::open(&account_key, AAD_PREVIOUS_KEYS, &file.wrapped_previous_keys)?);
+            from_cbor::<Vec<serde_bytes::ByteBuf>>(&bytes)?
+                .into_iter()
+                .map(|mut k| {
+                    let key = k.as_slice().try_into().map(Key32::new).map_err(|_| Error::Encoding);
+                    k.zeroize();
+                    key
+                })
+                .collect::<Result<_>>()?
+        };
         let mut vault = Self {
             kdf: file.kdf,
             salt: file.salt.as_slice().try_into().map_err(|_| Error::Encoding)?,
             wrapped_account_key: file.wrapped_account_key,
             wrapped_identity: file.wrapped_identity,
             account_key,
+            previous_keys,
             identity,
             log: Log::default(),
             state: State::default(),
@@ -234,11 +255,24 @@ impl Vault {
             wrapped_account_key: self.wrapped_account_key.clone(),
             identity: self.identity.public.clone(),
             wrapped_identity: self.wrapped_identity.clone(),
+            wrapped_previous_keys: self.wrapped_previous_keys()?,
             commits: self.log.signed().chain(&self.quarantine).cloned().collect(),
         })
     }
 
-    pub fn change_password(&mut self, current: &str, new: &str, kdf_params: KdfParams) -> Result<()> {
+    fn wrapped_previous_keys(&self) -> Result<Vec<u8>> {
+        if self.previous_keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let list: Vec<_> = self.previous_keys.iter().map(|k| serde_bytes::ByteBuf::from(k.as_ref().to_vec())).collect();
+        let bytes = Zeroizing::new(to_cbor(&list)?);
+        let mut list = list;
+        list.iter_mut().for_each(|k| k.zeroize());
+        aead::seal(&self.account_key, AAD_PREVIOUS_KEYS, &bytes)
+    }
+
+    // Rotates every key, so the old password plus an old file cannot read later writes.
+    pub fn change_password(&mut self, current: &str, new: &str, kdf_params: KdfParams, now_ms: u64) -> Result<()> {
         let old = kdf::derive(current, &self.salt, self.kdf)?;
         aead::open(&old.encryption, AAD_ACCOUNT_KEY, &self.wrapped_account_key).map_err(|_| Error::WrongPassword)?;
         if new.chars().count() < MIN_PASSWORD_CHARS {
@@ -246,9 +280,26 @@ impl Vault {
         }
         let salt = rand::bytes::<16>()?;
         let master = kdf::derive(new, &salt, kdf_params)?;
-        self.wrapped_account_key = aead::seal(&master.encryption, AAD_ACCOUNT_KEY, self.account_key.as_ref())?;
+        let seeds = Zeroizing::new(aead::open(&self.account_key, AAD_IDENTITY, &self.wrapped_identity)?);
+        let next = Key32::new(rand::bytes()?);
+        let rotations = self
+            .state
+            .personas
+            .keys()
+            .map(|id| Ok(AccountOp::RotatePersonaKey { id: id.clone(), key: Key32::new(rand::bytes()?) }))
+            .collect::<Result<Vec<_>>>()?;
+
+        let wrapped_account_key = aead::seal(&master.encryption, AAD_ACCOUNT_KEY, next.as_ref())?;
+        let wrapped_identity = aead::seal(&next, AAD_IDENTITY, &seeds)?;
+        let previous = std::mem::replace(&mut self.account_key, next);
+        self.previous_keys.insert(0, previous);
+        self.wrapped_account_key = wrapped_account_key;
+        self.wrapped_identity = wrapped_identity;
         self.salt = salt;
         self.kdf = kdf_params;
+        if !rotations.is_empty() {
+            self.commit(vec![(Scope::Account, to_cbor(&rotations)?)], now_ms)?;
+        }
         Ok(())
     }
 
@@ -309,9 +360,13 @@ impl Vault {
     fn rebuild(&mut self) {
         let mut state = State::default();
         for (id, _, body) in self.log.ordered() {
-            apply(&mut state, &self.account_key, &id, body);
+            apply(&mut state, &self.account_keys(), &id, body);
         }
         self.state = state;
+    }
+
+    fn account_keys(&self) -> Vec<Key32> {
+        std::iter::once(self.account_key.clone()).chain(self.previous_keys.iter().cloned()).collect()
     }
 
     fn commit(&mut self, changes: Vec<(Scope, Vec<u8>)>, now_ms: u64) -> Result<()> {
@@ -320,7 +375,7 @@ impl Vault {
             let plaintext = Zeroizing::new(plaintext);
             let key = match &scope {
                 Scope::Account => self.account_key.clone(),
-                Scope::Persona(id) => self.state.personas.get(id).ok_or(Error::UnknownPersona)?.key.clone(),
+                Scope::Persona(id) => self.state.personas.get(id).ok_or(Error::UnknownPersona)?.key().clone(),
             };
             let ciphertext = aead::seal(&key, &envelope_aad(&scope)?, &plaintext)?;
             envelopes.push(Envelope { scope, ciphertext });
@@ -336,7 +391,8 @@ impl Vault {
         let signed = SignedCommit::sign(&self.identity, &body)?;
         let id = signed.id();
         self.log.insert(signed, std::slice::from_ref(&self.identity.public))?;
-        apply(&mut self.state, &self.account_key, &id, &body);
+        let keys = self.account_keys();
+        apply(&mut self.state, &keys, &id, &body);
         Ok(())
     }
 
@@ -506,25 +562,30 @@ fn summary(i: &Item) -> ItemSummary {
     }
 }
 
-// Envelopes that fail to decrypt or decode are skipped rather than aborting the
-// replay, so every replica derives the same state from the same log.
-fn apply(state: &mut State, account_key: &Key32, id: &CommitId, body: &CommitBody) {
+// Undecryptable envelopes are skipped, not fatal, so every replica derives the same
+// state. A wrong key fails AEAD authentication, so trying several is safe.
+fn open_with(keys: &[Key32], aad: &[u8], ciphertext: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+    keys.iter().find_map(|k| aead::open(k, aad, ciphertext).ok()).map(Zeroizing::new)
+}
+
+fn apply(state: &mut State, account_keys: &[Key32], id: &CommitId, body: &CommitBody) {
     let stamp = (body.timestamp_ms, body.lamport, *id);
     for env in &body.envelopes {
         let Ok(aad) = envelope_aad(&env.scope) else { continue };
         match &env.scope {
             Scope::Account => {
-                let Ok(pt) = aead::open(account_key, &aad, &env.ciphertext) else { continue };
-                let pt = Zeroizing::new(pt);
+                let Some(pt) = open_with(account_keys, &aad, &env.ciphertext) else { continue };
                 let Ok(ops) = from_cbor::<Vec<AccountOp>>(&pt) else { continue };
                 for op in ops {
                     state.apply_account(op, body.timestamp_ms);
                 }
             }
             Scope::Persona(pid) => {
-                let Some(key) = state.personas.get(pid).map(|p| p.key.clone()) else { continue };
-                let Ok(pt) = aead::open(&key, &aad, &env.ciphertext) else { continue };
-                let pt = Zeroizing::new(pt);
+                let Some(keys) = state.personas.get(pid).map(|p| p.keys.iter().rev().cloned().collect::<Vec<_>>())
+                else {
+                    continue;
+                };
+                let Some(pt) = open_with(&keys, &aad, &env.ciphertext) else { continue };
                 let Ok(ops) = from_cbor::<Vec<PersonaOp>>(&pt) else { continue };
                 for op in ops {
                     state.apply_persona(pid, op, stamp);
@@ -740,10 +801,10 @@ mod tests {
         let p = personal(&v);
         let id = v.create_item(&p, &login("A", "u", "pw", "a.test"), 10).unwrap();
         assert_eq!(
-            v.change_password("wrong wrong wrong", "new master password", KdfParams::MINIMUM).err(),
+            v.change_password("wrong wrong wrong", "new master password", KdfParams::MINIMUM, 2_000).err(),
             Some(Error::WrongPassword)
         );
-        v.change_password(PW, "new master password", KdfParams::MINIMUM).unwrap();
+        v.change_password(PW, "new master password", KdfParams::MINIMUM, 2_000).unwrap();
         let bytes = v.export().unwrap();
         assert!(Vault::unlock(&bytes, PW).is_err());
         assert_eq!(Vault::unlock(&bytes, "new master password").unwrap().item(&id).unwrap().password, "pw");
@@ -861,5 +922,53 @@ mod tests {
         let heavy = KdfParams { memory_kib: 512 * 1024, ..KdfParams::DEFAULT };
         assert_eq!(heavy.validate().err(), Some(Error::KdfParamsOutOfRange));
         assert!(KdfParams::DEFAULT.validate().is_ok());
+    }
+
+    #[test]
+    fn password_change_locks_old_password_out_of_new_data() {
+        let mut v = vault();
+        let p = personal(&v);
+        let old_item = v.create_item(&p, &login("Old", "u", "before", "a.test"), 2_000).unwrap();
+        let stale = v.export().unwrap();
+        let stale_key = Vault::unlock(&stale, PW).unwrap().account_key().to_vec();
+
+        v.change_password(PW, "new master password", KdfParams::MINIMUM, 2_100).unwrap();
+        assert_ne!(v.account_key().as_slice(), stale_key.as_slice());
+        let new_item = v.create_item(&p, &login("New", "u", "after", "b.test"), 2_200).unwrap();
+        v.update_item(&old_item, &ItemInput { password: Some("changed".into()), ..Default::default() }, 2_300).unwrap();
+        let fresh = v.export().unwrap();
+
+        let owner = Vault::unlock(&fresh, "new master password").unwrap();
+        assert_eq!(owner.item(&new_item).unwrap().password, "after");
+        assert_eq!(owner.item(&old_item).unwrap().password, "changed");
+        assert_eq!(owner.item(&old_item).unwrap().password_history[0].value, "before");
+        assert_eq!(owner.rejected_commits(), 0);
+        let resumed = Vault::unlock_with_account_key(&fresh, owner.account_key()).unwrap();
+        assert_eq!(resumed.item(&new_item).unwrap().password, "after");
+
+        assert!(Vault::unlock(&fresh, PW).is_err());
+        assert!(Vault::unlock_with_account_key(&fresh, &stale_key).is_err());
+        let mut attacker = Vault::unlock(&stale, PW).unwrap();
+        attacker.merge(owner.commits()).unwrap();
+        assert!(attacker.item(&new_item).is_err());
+        assert_eq!(attacker.item(&old_item).unwrap().password, "before");
+
+        let mut again = Vault::unlock(&fresh, "new master password").unwrap();
+        again.change_password("new master password", "third master password", KdfParams::MINIMUM, 2_400).unwrap();
+        let third = Vault::unlock(&again.export().unwrap(), "third master password").unwrap();
+        assert_eq!(third.item(&old_item).unwrap().password, "changed");
+        assert_eq!(third.item(&new_item).unwrap().password, "after");
+    }
+
+    #[test]
+    fn edits_from_a_device_on_the_old_password_still_merge() {
+        let mut a = vault();
+        let p = personal(&a);
+        let id = a.create_item(&p, &login("A", "u", "pw", "a.test"), 2_000).unwrap();
+        let mut b = Vault::unlock(&a.export().unwrap(), PW).unwrap();
+        a.change_password(PW, "new master password", KdfParams::MINIMUM, 2_100).unwrap();
+        b.update_item(&id, &ItemInput { notes: Some("from b".into()), ..Default::default() }, 2_200).unwrap();
+        a.merge(b.commits()).unwrap();
+        assert_eq!(a.item(&id).unwrap().notes, "from b");
     }
 }

@@ -111,8 +111,8 @@ impl Session {
     }
 
     #[wasm_bindgen(js_name = changePassword)]
-    pub fn change_password(&mut self, current: &str, new: &str) -> Result<(), JsError> {
-        self.vault.change_password(current, new, KdfParams::DEFAULT).map_err(err)
+    pub fn change_password(&mut self, current: &str, new: &str, now: f64) -> Result<(), JsError> {
+        self.vault.change_password(current, new, KdfParams::DEFAULT, ms(now)).map_err(err)
     }
 }
 

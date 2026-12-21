@@ -29,6 +29,11 @@ pub enum AccountOp {
         id: Id,
         name: String,
     },
+    RotatePersonaKey {
+        id: Id,
+        #[serde(with = "crate::serde_util::key32")]
+        key: Key32,
+    },
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -91,8 +96,15 @@ impl<T: Clone + PartialEq> Register<T> {
 pub struct Persona {
     pub id: Id,
     pub name: String,
-    pub(crate) key: Key32,
+    // Oldest first; only the last one encrypts new writes.
+    pub(crate) keys: Vec<Key32>,
     pub created_ms: u64,
+}
+
+impl Persona {
+    pub(crate) fn key(&self) -> &Key32 {
+        self.keys.last().expect("a persona always has a key")
+    }
 }
 
 // No Debug: items hold decrypted secrets.
@@ -134,11 +146,16 @@ impl State {
     pub(crate) fn apply_account(&mut self, op: AccountOp, at: u64) {
         match op {
             AccountOp::CreatePersona { id, name, key } => {
-                self.personas.entry(id.clone()).or_insert(Persona { id, name, key, created_ms: at });
+                self.personas.entry(id.clone()).or_insert(Persona { id, name, keys: vec![key], created_ms: at });
             }
             AccountOp::RenamePersona { id, name } => {
                 if let Some(p) = self.personas.get_mut(&id) {
                     p.name = name;
+                }
+            }
+            AccountOp::RotatePersonaKey { id, key } => {
+                if let Some(p) = self.personas.get_mut(&id) {
+                    p.keys.push(key);
                 }
             }
         }
