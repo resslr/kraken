@@ -27,10 +27,15 @@ master password ──Argon2id(salt)──▶ master ──HKDF──┬─▶ e
 
 account key ──encrypts──▶ identity seeds (X-Wing seed, Ed25519 seed, ML-DSA-65 seed)
 account key ──encrypts──▶ account-scope ops, which carry each persona key
+account key ──encrypts──▶ previous account keys (after a password change)
 persona key ──encrypts──▶ that persona's item ops
 ```
 
-Changing the master password rewraps only the account key.
+Changing the master password rotates keys. It makes a new account key and a new key for every persona, and stores the replaced account keys sealed under the new one. New writes use the newest keys; history is still read with the older ones. So someone who holds the old password and an old copy of the vault file can't read anything written after the change.
+
+Rotation covers confidentiality only. The identity's signing keys aren't rotated, and history encrypted under old keys is still accepted. So that same person, if they can also write to this browser's storage, could inject signed edits. Stopping that needs per-device identities and revocation (roadmap item 2).
+
+A device still on the old password keeps working. Its edits merge, because the newer device holds every older key, but it can't read changes made after the rotation until it unlocks a copy that has the new password.
 The server-auth key is derived separately so a sync server could authenticate the user without being able to decrypt anything.
 KDF parameters read from a vault file are bounded (m 19–1024 MiB, t 2–32, p 1–16), so a tampered header cannot force a weak derivation or exhaust memory.
 
@@ -52,8 +57,9 @@ commit id    = SHA-256("kraken/v1/commit-id" || body)
 
 - A commit is accepted only if the version is known, the author is a known identity, both signatures verify, every parent is already present, and its Lamport clock is greater than every parent's. A vault has exactly one root.
 - A merge is all-or-nothing. One bad commit rejects the whole batch.
+- Unlock is not. It keeps every commit that verifies and connects, sets the rest aside, and writes them back unchanged on the next save, so one damaged commit cannot lock the owner out. The vault page shows how many were set aside.
 - State is rebuilt by replaying commits in `(lamport, id)` order. That is a topological order, and every replica computes the same one.
-- Conflict handling is **per field, last writer wins**, ordered by `(lamport, commit id)`. Concurrent edits to different fields merge. For concurrent edits to the same field, one value wins deterministically on every replica and the other goes into that field's history, so it isn't lost.
+- Conflict handling is **per field, last writer wins**, ordered by `(timestamp, lamport, commit id)`. A new commit is stamped above every timestamp already in the log, so an edit made after seeing a value always beats it, even with a slow clock; only truly concurrent edits compare wall clocks. Concurrent edits to different fields merge. For concurrent edits to the same field, one value wins deterministically on every replica and the other goes into that field's history, so it isn't lost.
 - Each persona-scoped op may touch only items in that persona. Ops that fail to decrypt or decode are skipped, so replay stays deterministic.
 
 ## Extension
@@ -61,8 +67,9 @@ commit id    = SHA-256("kraken/v1/commit-id" || body)
 - The service worker holds the unlocked session. Only extension pages may message it. Requests from content scripts and web pages are rejected by checking the sender URL.
 - `chrome.storage.local` holds only the encrypted vault file.
 - While unlocked, the account key is kept in `chrome.storage.session`. That storage is memory-backed, cleared when the browser exits, and unreadable by content scripts. It lets the session survive service-worker restarts.
-- Auto-lock happens after 15 minutes without vault activity, and when the OS screen locks.
-- Site matching accepts the exact saved host or a subdomain of it. Lookalike hosts such as `github.com.evil.test` and `evilgithub.com` never match.
+- Auto-lock happens after 15 minutes without vault activity (typing in the editor counts), and when the OS screen locks. Open vault tabs and popups replace their decrypted content with the unlock screen the moment the vault locks.
+- Copied passwords, TOTP secrets and earlier values are blanked from the clipboard 30 seconds later by an offscreen document, which needs the `clipboardWrite` permission. The clear is unconditional, so anything copied after them in that window is blanked too.
+- Site matching parses URLs with a WHATWG parser. Only http and https pages match; a login saved for https is never offered on http; ports must match; international domains compare in punycode. A page matches the exact saved host, or a subdomain of it. A saved host that is itself a public suffix on the compiled-in Public Suffix List (`github.io`, `co.uk`) matches only exactly, never the sites registered under it. Lookalike hosts such as `github.com.evil.test` and `evilgithub.com` never match.
 
 ## Threat model (current scope)
 
@@ -79,17 +86,17 @@ Not defended (yet or by design):
 ## Known limitations
 
 - **No audit.** The libcrux crates are pre-1.0 (0.0.x), and X-Wing is still an IETF draft.
+- **Vault size.** A vault file over 128 MiB is refused at unlock.
 - **Large signatures.** About 3.4 KB per commit (ML-DSA-65 is 3,309 bytes), and there is no log compaction or snapshotting yet.
 - **One identity per account.** All devices share it, so there are no per-device keys and no device revocation yet.
-- **Passwords in JavaScript.** Decrypted passwords pass through JS strings, which cannot be zeroized. Copied passwords are not cleared from the clipboard.
-- **No Public Suffix List.** URL matching doesn't use one, so a saved host like `github.io` also matches every `*.github.io` site.
+- **Passwords in JavaScript.** Decrypted passwords pass through JS strings, which cannot be zeroized. The Rust core wipes decrypted items, keys and the Argon2 working memory when it drops them, but copies made by JSON encoding and in JS are out of its reach.
 - **Chrome only.** The extension targets Chrome MV3. Firefox needs `background.scripts` in place of the service worker.
 
 ## Roadmap
 
 1. `kraken-server`: account login with the server-auth key, commit relay, and head tracking for rollback detection.
 2. Per-device identities, device enrollment via X-Wing, and revocation.
-3. Autofill content script with strict origin matching and the Public Suffix List.
+3. Autofill content script with strict origin matching.
 4. Persona sharing: wrap the persona key to the recipient's X-Wing key.
 5. Social recovery: Shamir secret sharing of the account key.
 6. TOTP code generation, import from Bitwarden/1Password/CSV, and breach checks via HIBP k-anonymity.
