@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroize;
 
 use crate::crypto::Key32;
 
@@ -16,13 +17,13 @@ pub enum Field {
     Totp,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub enum AccountOp {
     CreatePersona {
         id: Id,
         name: String,
-        #[serde(with = "crate::serde_util::bytes32")]
-        key: [u8; 32],
+        #[serde(with = "crate::serde_util::key32")]
+        key: Key32,
     },
     RenamePersona {
         id: Id,
@@ -30,7 +31,7 @@ pub enum AccountOp {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub enum PersonaOp {
     CreateItem { id: Id },
     SetField { item: Id, field: Field, value: String },
@@ -39,7 +40,7 @@ pub enum PersonaOp {
     RestoreItem { item: Id },
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Change<T> {
     pub value: T,
     pub changed_ms: u64,
@@ -51,7 +52,7 @@ pub const HISTORY_LIMIT: usize = 32;
 /// already seen, so only truly concurrent writes are decided by wall clock.
 pub type Stamp = (u64, u64, [u8; 32]);
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Register<T> {
     pub value: T,
     pub changed_ms: u64,
@@ -94,7 +95,8 @@ pub struct Persona {
     pub created_ms: u64,
 }
 
-#[derive(Debug, Clone)]
+// No Debug: items hold decrypted secrets.
+#[derive(Clone)]
 pub struct Item {
     pub id: Id,
     pub persona: Id,
@@ -103,6 +105,17 @@ pub struct Item {
     pub deleted: bool,
     pub created_ms: u64,
     pub updated_ms: u64,
+}
+
+impl Drop for Item {
+    fn drop(&mut self) {
+        for r in self.fields.values_mut() {
+            r.value.zeroize();
+            r.history.iter_mut().for_each(|c| c.value.zeroize());
+        }
+        self.urls.value.iter_mut().for_each(Zeroize::zeroize);
+        self.urls.history.iter_mut().for_each(|c| c.value.iter_mut().for_each(Zeroize::zeroize));
+    }
 }
 
 impl Item {
@@ -121,7 +134,7 @@ impl State {
     pub(crate) fn apply_account(&mut self, op: AccountOp, at: u64) {
         match op {
             AccountOp::CreatePersona { id, name, key } => {
-                self.personas.entry(id.clone()).or_insert(Persona { id, name, key: Key32::new(key), created_ms: at });
+                self.personas.entry(id.clone()).or_insert(Persona { id, name, key, created_ms: at });
             }
             AccountOp::RenamePersona { id, name } => {
                 if let Some(p) = self.personas.get_mut(&id) {

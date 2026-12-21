@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::crypto::{
     Key32, aead,
@@ -13,6 +13,7 @@ use crate::{Error, Result, rand};
 
 pub const FORMAT_VERSION: u32 = 1;
 pub const MIN_PASSWORD_CHARS: usize = 12;
+pub const MAX_FILE_BYTES: usize = 128 * 1024 * 1024;
 const AAD_ACCOUNT_KEY: &[u8] = b"kraken/v1/account-key";
 const AAD_IDENTITY: &[u8] = b"kraken/v1/identity-seeds";
 
@@ -70,7 +71,7 @@ pub struct ItemSummary {
     pub updated_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Clone, Serialize)]
 pub struct ItemDetail {
     #[serde(flatten)]
     pub summary: ItemSummary,
@@ -79,6 +80,14 @@ pub struct ItemDetail {
     pub totp: String,
     pub created_ms: u64,
     pub password_history: Vec<Change<String>>,
+    pub field_history: Vec<FieldChange>,
+}
+
+#[derive(Clone, Serialize)]
+pub struct FieldChange {
+    pub field: Field,
+    pub value: String,
+    pub changed_ms: u64,
 }
 
 pub struct Vault {
@@ -94,6 +103,16 @@ pub struct Vault {
     quarantine: Vec<SignedCommit>,
 }
 
+impl Drop for ItemDetail {
+    fn drop(&mut self) {
+        self.password.zeroize();
+        self.notes.zeroize();
+        self.totp.zeroize();
+        self.password_history.iter_mut().for_each(|c| c.value.zeroize());
+        self.field_history.iter_mut().for_each(|c| c.value.zeroize());
+    }
+}
+
 fn envelope_aad(scope: &Scope) -> Result<Vec<u8>> {
     let mut aad = b"kraken/v1/envelope/".to_vec();
     aad.extend(to_cbor(scope)?);
@@ -102,6 +121,14 @@ fn envelope_aad(scope: &Scope) -> Result<Vec<u8>> {
 
 fn check_text(s: &str, max: usize) -> Result<()> {
     if s.len() > max { Err(Error::InvalidInput("text too long")) } else { Ok(()) }
+}
+
+// Counted in characters to agree with the page's input limit.
+fn check_name(name: &str) -> Result<()> {
+    if name.is_empty() {
+        return Err(Error::InvalidInput("persona name is empty"));
+    }
+    if name.chars().count() > 100 { Err(Error::InvalidInput("persona name is too long")) } else { Ok(()) }
 }
 
 impl Vault {
@@ -143,6 +170,9 @@ impl Vault {
     }
 
     fn parse(bytes: &[u8]) -> Result<VaultFile> {
+        if bytes.len() > MAX_FILE_BYTES {
+            return Err(Error::InvalidInput("vault file too large"));
+        }
         let file: VaultFile = from_cbor(bytes)?;
         if file.format != FORMAT_VERSION {
             return Err(Error::UnsupportedFormat(file.format));
@@ -325,25 +355,20 @@ impl Vault {
 
     pub fn create_persona(&mut self, name: &str, now_ms: u64) -> Result<Id> {
         let name = name.trim();
-        if name.is_empty() {
-            return Err(Error::InvalidInput("persona name is empty"));
-        }
-        check_text(name, 100)?;
+        check_name(name)?;
         let id = rand::id()?;
-        let key = Zeroizing::new(rand::bytes::<32>()?);
-        self.account_change(AccountOp::CreatePersona { id: id.clone(), name: name.into(), key: *key }, now_ms)?;
+        let key = Key32::new(rand::bytes::<32>()?);
+        self.account_change(AccountOp::CreatePersona { id: id.clone(), name: name.into(), key }, now_ms)?;
         Ok(id)
     }
 
     pub fn rename_persona(&mut self, id: &str, name: &str, now_ms: u64) -> Result<()> {
-        if !self.state.personas.contains_key(id) {
-            return Err(Error::UnknownPersona);
-        }
+        let current = self.state.personas.get(id).ok_or(Error::UnknownPersona)?;
         let name = name.trim();
-        if name.is_empty() {
-            return Err(Error::InvalidInput("persona name is empty"));
+        check_name(name)?;
+        if current.name == name {
+            return Ok(());
         }
-        check_text(name, 100)?;
         self.account_change(AccountOp::RenamePersona { id: id.into(), name: name.into() }, now_ms)
     }
 
@@ -389,12 +414,18 @@ impl Vault {
 
     pub fn delete_item(&mut self, id: &str, now_ms: u64) -> Result<()> {
         let item = self.state.items.get(id).ok_or(Error::UnknownItem)?;
+        if item.deleted {
+            return Ok(());
+        }
         let persona = item.persona.clone();
         self.persona_change(&persona, vec![PersonaOp::DeleteItem { item: id.into() }], now_ms)
     }
 
     pub fn restore_item(&mut self, id: &str, now_ms: u64) -> Result<()> {
         let item = self.state.items.get(id).ok_or(Error::UnknownItem)?;
+        if !item.deleted {
+            return Ok(());
+        }
         let persona = item.persona.clone();
         self.persona_change(&persona, vec![PersonaOp::RestoreItem { item: id.into() }], now_ms)
     }
@@ -435,6 +466,22 @@ impl Vault {
             totp: i.get(Field::Totp).into(),
             created_ms: i.created_ms,
             password_history: i.fields.get(&Field::Password).map(|r| r.history.clone()).unwrap_or_default(),
+            field_history: {
+                let mut h: Vec<_> = [Field::Title, Field::Username, Field::Notes, Field::Totp]
+                    .into_iter()
+                    .flat_map(|f| {
+                        i.fields.get(&f).into_iter().flat_map(move |r| {
+                            r.history.iter().map(move |c| FieldChange {
+                                field: f,
+                                value: c.value.clone(),
+                                changed_ms: c.changed_ms,
+                            })
+                        })
+                    })
+                    .collect();
+                h.sort_by_key(|c| c.changed_ms);
+                h
+            },
         })
     }
 
@@ -788,5 +835,31 @@ mod tests {
 
         let again = Vault::unlock(&u.export().unwrap(), PW).unwrap();
         assert_eq!(again.rejected_commits(), 1);
+    }
+
+    #[test]
+    fn other_fields_keep_history_and_noop_ops_make_no_commit() {
+        let mut v = vault();
+        let p = personal(&v);
+        let id = v.create_item(&p, &login("A", "old-user", "pw", "a.test"), 2_000).unwrap();
+        v.update_item(&id, &ItemInput { username: Some("new-user".into()), ..Default::default() }, 2_010).unwrap();
+        let d = v.item(&id).unwrap();
+        assert_eq!(d.field_history.len(), 1);
+        assert_eq!((d.field_history[0].field, d.field_history[0].value.as_str()), (Field::Username, "old-user"));
+
+        let before = v.log().len();
+        v.restore_item(&id, 2_020).unwrap();
+        v.rename_persona(&p, "Personal", 2_030).unwrap();
+        v.delete_item(&id, 2_040).unwrap();
+        v.delete_item(&id, 2_050).unwrap();
+        assert_eq!(v.log().len(), before + 1);
+    }
+
+    #[test]
+    fn oversized_file_and_kdf_params_are_refused() {
+        assert!(Vault::unlock(&vec![0u8; MAX_FILE_BYTES + 1], PW).is_err());
+        let heavy = KdfParams { memory_kib: 512 * 1024, ..KdfParams::DEFAULT };
+        assert_eq!(heavy.validate().err(), Some(Error::KdfParamsOutOfRange));
+        assert!(KdfParams::DEFAULT.validate().is_ok());
     }
 }

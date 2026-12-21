@@ -11,6 +11,23 @@ pub(crate) fn from_cbor<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     ciborium::from_reader(bytes).map_err(|_| Error::Encoding)
 }
 
+pub(crate) mod key32 {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+    use zeroize::Zeroizing;
+
+    use crate::crypto::Key32;
+
+    pub fn serialize<S: Serializer>(v: &Key32, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bytes(v.as_ref())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Key32, D::Error> {
+        let v = Zeroizing::new(serde_bytes::ByteBuf::deserialize(d)?.into_vec());
+        let key: [u8; 32] = v.as_slice().try_into().map_err(|_| D::Error::invalid_length(v.len(), &"32 bytes"))?;
+        Ok(Key32::new(key))
+    }
+}
+
 pub(crate) mod bytes32 {
     use serde::{Deserialize, Deserializer, Serializer, de::Error};
 
