@@ -1,0 +1,40 @@
+# Kraken
+
+> **Status: pre-alpha.**
+
+## What works today
+
+- Rust core (`crates/kraken-core`): Argon2id, XChaCha20-Poly1305, X-Wing hybrid KEM (X25519 + ML-KEM-768), hybrid Ed25519 + ML-DSA-65 signatures, personas, a signed append-only commit log with deterministic merge, password generator.
+- WebAssembly bindings (`crates/kraken-wasm`).
+- Chrome MV3 extension (`extension/`): create/unlock/lock, personas, item editor with password history, trash, popup with site matching and copy, 15-minute and OS-lock auto-lock.
+
+Not built yet: sync server, autofill, sharing, social recovery, TOTP codes, import, breach checks. See [docs/DESIGN.md](docs/DESIGN.md).
+
+## Build
+
+Requires Rust (1.88+), the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` 0.2.130, and Node.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+
+cargo test                       # core tests
+cd extension && npm install
+npm run build                    # builds wasm + extension into extension/dist
+npm test                         # smoke test of the wasm build in Node
+```
+
+Load `extension/dist` via `chrome://extensions` → Developer mode → Load unpacked.
+
+## Layout
+
+```
+crates/kraken-core   crypto, vault, signed log
+crates/kraken-wasm   wasm-bindgen API used by the extension
+extension/           MV3 extension (TypeScript, no bundler)
+docs/DESIGN.md       design, crypto spec, threat model, limitations
+```
+
+## License
+
+Not chosen yet.

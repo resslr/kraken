@@ -1,0 +1,15 @@
+{
+  "name": "kraken-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "typescript": "7.1.2"
+  }
+}

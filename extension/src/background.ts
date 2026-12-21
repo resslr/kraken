@@ -1,0 +1,149 @@
+import init, { Session, generatePassword } from "./wasm/kraken_wasm.js";
+import type { ItemDetail, ItemSummary, PersonaView, Request, Response, Status } from "./messages.js";
+
+const AUTOLOCK_MINUTES = 15;
+const ready = init({ module_or_path: chrome.runtime.getURL("wasm/kraken_wasm_bg.wasm") });
+let session: Session | null = null;
+
+function toB64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function fromB64(s: string): Uint8Array {
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+}
+
+async function storedVault(): Promise<Uint8Array | null> {
+  const { vault } = await chrome.storage.local.get("vault");
+  return typeof vault === "string" ? fromB64(vault) : null;
+}
+
+async function persist(s: Session): Promise<void> {
+  await chrome.storage.local.set({ vault: toB64(s.export()) });
+}
+
+function touch(): void {
+  void chrome.alarms.create("autolock", { delayInMinutes: AUTOLOCK_MINUTES });
+}
+
+// The unlocked account key lives only in chrome.storage.session (memory-backed,
+// cleared on browser exit) so the vault survives service-worker restarts.
+async function remember(s: Session): Promise<void> {
+  session?.free();
+  session = s;
+  await chrome.storage.session.set({ accountKey: toB64(s.accountKey()) });
+  touch();
+}
+
+async function current(): Promise<Session | null> {
+  await ready;
+  if (session) return session;
+  const { accountKey } = await chrome.storage.session.get("accountKey");
+  const vault = await storedVault();
+  if (typeof accountKey !== "string" || !vault) return null;
+  try {
+    session = Session.resume(vault, fromB64(accountKey));
+  } catch {
+    await lock();
+  }
+  return session;
+}
+
+async function lock(): Promise<void> {
+  session?.free();
+  session = null;
+  await chrome.storage.session.remove("accountKey");
+  await chrome.alarms.clear("autolock");
+}
+
+async function unlocked(): Promise<Session> {
+  const s = await current();
+  if (!s) throw new Error("Vault is locked");
+  touch();
+  return s;
+}
+
+async function mutate<T>(fn: (s: Session, now: number) => T): Promise<T> {
+  const s = await unlocked();
+  const out = fn(s, Date.now());
+  await persist(s);
+  return out;
+}
+
+async function handle(req: Request): Promise<unknown> {
+  await ready;
+  switch (req.type) {
+    case "status": {
+      const s = await current();
+      const status: Status = { hasVault: (await storedVault()) !== null, unlocked: s !== null };
+      if (s) Object.assign(status, { fingerprint: s.fingerprint(), commits: s.commitCount() });
+      return status;
+    }
+    case "create": {
+      if (await storedVault()) throw new Error("A vault already exists");
+      const s = Session.create(req.password, Date.now());
+      await persist(s);
+      await remember(s);
+      return;
+    }
+    case "unlock": {
+      const vault = await storedVault();
+      if (!vault) throw new Error("No vault yet");
+      await remember(Session.unlock(vault, req.password));
+      return;
+    }
+    case "lock":
+      return lock();
+    case "personas":
+      return JSON.parse((await unlocked()).personas()) as PersonaView[];
+    case "items":
+      return JSON.parse((await unlocked()).items(req.persona ?? null, req.includeDeleted ?? false)) as ItemSummary[];
+    case "itemsForUrl":
+      return JSON.parse((await unlocked()).itemsForUrl(req.url)) as ItemSummary[];
+    case "item":
+      return JSON.parse((await unlocked()).item(req.id)) as ItemDetail;
+    case "createPersona":
+      return mutate((s, now) => s.createPersona(req.name, now));
+    case "renamePersona":
+      return mutate((s, now) => s.renamePersona(req.id, req.name, now));
+    case "saveItem":
+      return mutate((s, now) => {
+        const input = JSON.stringify(req.input);
+        if (req.id) {
+          s.updateItem(req.id, input, now);
+          return req.id;
+        }
+        return s.createItem(req.persona, input, now);
+      });
+    case "deleteItem":
+      return mutate((s, now) => s.deleteItem(req.id, now));
+    case "restoreItem":
+      return mutate((s, now) => s.restoreItem(req.id, now));
+    case "changePassword":
+      return mutate((s) => s.changePassword(req.current, req.next));
+    case "generate": {
+      const r = req.rules;
+      return generatePassword(r.length, r.lowercase, r.uppercase, r.digits, r.symbols);
+    }
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg: Request, sender, sendResponse: (r: Response) => void) => {
+  // Only the extension's own pages may talk to the vault; content scripts and web pages may not.
+  if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
+  handle(msg).then(
+    (data) => sendResponse({ ok: true, data }),
+    (e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }),
+  );
+  return true;
+});
+
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "autolock") void lock();
+});
+
+chrome.idle.onStateChanged.addListener((state) => {
+  if (state === "locked") void lock();
+});

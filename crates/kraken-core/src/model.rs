@@ -1,0 +1,169 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::crypto::Key32;
+
+pub type Id = String;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Field {
+    Title,
+    Username,
+    Password,
+    Notes,
+    Totp,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum AccountOp {
+    CreatePersona {
+        id: Id,
+        name: String,
+        #[serde(with = "crate::serde_util::bytes32")]
+        key: [u8; 32],
+    },
+    RenamePersona { id: Id, name: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum PersonaOp {
+    CreateItem { id: Id },
+    SetField { item: Id, field: Field, value: String },
+    SetUrls { item: Id, urls: Vec<String> },
+    DeleteItem { item: Id },
+    RestoreItem { item: Id },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Change<T> {
+    pub value: T,
+    pub changed_ms: u64,
+}
+
+pub const HISTORY_LIMIT: usize = 32;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Register<T> {
+    pub value: T,
+    pub changed_ms: u64,
+    pub history: Vec<Change<T>>,
+}
+
+impl<T: Clone + PartialEq> Register<T> {
+    fn new(value: T, at: u64) -> Self {
+        Self { value, changed_ms: at, history: Vec::new() }
+    }
+
+    fn set(&mut self, value: T, at: u64) {
+        if value == self.value {
+            return;
+        }
+        let old = std::mem::replace(&mut self.value, value);
+        self.history.push(Change { value: old, changed_ms: self.changed_ms });
+        if self.history.len() > HISTORY_LIMIT {
+            self.history.remove(0);
+        }
+        self.changed_ms = at;
+    }
+}
+
+pub struct Persona {
+    pub id: Id,
+    pub name: String,
+    pub(crate) key: Key32,
+    pub created_ms: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Item {
+    pub id: Id,
+    pub persona: Id,
+    pub fields: BTreeMap<Field, Register<String>>,
+    pub urls: Register<Vec<String>>,
+    pub deleted: bool,
+    pub created_ms: u64,
+    pub updated_ms: u64,
+}
+
+impl Item {
+    pub fn get(&self, field: Field) -> &str {
+        self.fields.get(&field).map(|r| r.value.as_str()).unwrap_or("")
+    }
+}
+
+#[derive(Default)]
+pub struct State {
+    pub personas: BTreeMap<Id, Persona>,
+    pub items: BTreeMap<Id, Item>,
+}
+
+impl State {
+    pub(crate) fn apply_account(&mut self, op: AccountOp, at: u64) {
+        match op {
+            AccountOp::CreatePersona { id, name, key } => {
+                self.personas.entry(id.clone()).or_insert(Persona {
+                    id,
+                    name,
+                    key: Key32::new(key),
+                    created_ms: at,
+                });
+            }
+            AccountOp::RenamePersona { id, name } => {
+                if let Some(p) = self.personas.get_mut(&id) {
+                    p.name = name;
+                }
+            }
+        }
+    }
+
+    // Ops that target an item outside the envelope's persona are ignored, so a
+    // persona key can only ever modify that persona's items.
+    pub(crate) fn apply_persona(&mut self, persona: &Id, op: PersonaOp, at: u64) {
+        match op {
+            PersonaOp::CreateItem { id } => {
+                self.items.entry(id.clone()).or_insert(Item {
+                    id,
+                    persona: persona.clone(),
+                    fields: BTreeMap::new(),
+                    urls: Register::new(Vec::new(), at),
+                    deleted: false,
+                    created_ms: at,
+                    updated_ms: at,
+                });
+            }
+            PersonaOp::SetField { item, field, value } => {
+                if let Some(i) = in_scope(&mut self.items, persona, &item) {
+                    i.fields
+                        .entry(field)
+                        .and_modify(|r| r.set(value.clone(), at))
+                        .or_insert_with(|| Register::new(value, at));
+                    i.updated_ms = i.updated_ms.max(at);
+                }
+            }
+            PersonaOp::SetUrls { item, urls } => {
+                if let Some(i) = in_scope(&mut self.items, persona, &item) {
+                    i.urls.set(urls, at);
+                    i.updated_ms = i.updated_ms.max(at);
+                }
+            }
+            PersonaOp::DeleteItem { item } => {
+                if let Some(i) = in_scope(&mut self.items, persona, &item) {
+                    i.deleted = true;
+                    i.updated_ms = i.updated_ms.max(at);
+                }
+            }
+            PersonaOp::RestoreItem { item } => {
+                if let Some(i) = in_scope(&mut self.items, persona, &item) {
+                    i.deleted = false;
+                    i.updated_ms = i.updated_ms.max(at);
+                }
+            }
+        }
+    }
+}
+
+fn in_scope<'a>(items: &'a mut BTreeMap<Id, Item>, persona: &Id, id: &Id) -> Option<&'a mut Item> {
+    items.get_mut(id).filter(|i| &i.persona == persona)
+}
