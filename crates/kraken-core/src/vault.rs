@@ -595,6 +595,11 @@ fn apply(state: &mut State, account_keys: &[Key32], id: &CommitId, body: &Commit
     }
 }
 
+// Unlisted TLDs hit the default `*` rule, so `localhost` counts as a suffix too.
+fn is_public_suffix(host: &str) -> bool {
+    psl::suffix(host.as_bytes()).is_some_and(|s| s.as_bytes() == host.as_bytes())
+}
+
 struct Site {
     https: bool,
     host: url::Host<String>,
@@ -625,14 +630,15 @@ fn site(raw: &str, saved: bool) -> Option<Site> {
     Some(Site { https, host, port: parsed.port() })
 }
 
-// An https login is never offered on http.
+// An https login is never offered on http. A saved public suffix (`github.io`)
+// matches only itself, never the sites registered under it.
 fn site_matches(page: &Site, saved: &Site) -> bool {
     if saved.https && !page.https || page.port != saved.port {
         return false;
     }
     match (&page.host, &saved.host) {
         (url::Host::Domain(p), url::Host::Domain(s)) => {
-            p == s || (s.contains('.') && p.strip_suffix(s.as_str()).is_some_and(|rest| rest.ends_with('.')))
+            p == s || (!is_public_suffix(s) && p.strip_suffix(s.as_str()).is_some_and(|rest| rest.ends_with('.')))
         }
         (p, s) => p == s,
     }
@@ -970,5 +976,20 @@ mod tests {
         b.update_item(&id, &ItemInput { notes: Some("from b".into()), ..Default::default() }, 2_200).unwrap();
         a.merge(b.commits()).unwrap();
         assert_eq!(a.item(&id).unwrap().notes, "from b");
+    }
+
+    #[test]
+    fn saved_public_suffix_matches_only_itself() {
+        let mut v = vault();
+        let p = personal(&v);
+        v.create_item(&p, &login("Pages", "u", "p", "https://github.io"), 2_000).unwrap();
+        v.create_item(&p, &login("UK", "u", "p", "co.uk"), 2_001).unwrap();
+        v.create_item(&p, &login("Mine", "u", "p", "alice.github.io"), 2_002).unwrap();
+        assert!(v.items_for_url("https://evil.github.io/").is_empty());
+        assert!(v.items_for_url("https://bank.co.uk/").is_empty());
+        assert_eq!(v.items_for_url("https://github.io/").len(), 1);
+        let mine: Vec<_> = v.items_for_url("https://docs.alice.github.io/").into_iter().map(|i| i.title).collect();
+        assert_eq!(mine, ["Mine"]);
+        assert_eq!(v.items_for_url("https://gist.github.com/").len(), 0);
     }
 }
