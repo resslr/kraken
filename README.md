@@ -12,16 +12,16 @@ Not built yet: sync server, autofill, sharing, social recovery, TOTP codes, impo
 
 ## Build
 
-Requires Rust (1.88+), the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` 0.2.130, and Node.
+Requires Rust (1.88+), the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` 0.2.130, and [Bun](https://bun.sh).
 
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
 
 cargo test                       # core tests
-cd extension && npm install
-npm run build                    # builds wasm + extension into extension/dist
-npm test                         # smoke test of the wasm build in Node
+cd extension && bun install
+bun run build                    # builds wasm + extension into extension/dist
+bun run test                     # smoke test of the wasm build
 ```
 
 Load `extension/dist` via `chrome://extensions` → Developer mode → Load unpacked.
@@ -37,4 +37,4 @@ docs/DESIGN.md       design, crypto spec, threat model, limitations
 
 ## License
 
-Not chosen yet.
+[MIT](LICENSE)

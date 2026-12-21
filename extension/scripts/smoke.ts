@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 
-const dir = join(dirname(fileURLToPath(import.meta.url)), "../src/wasm");
+const dir = join(import.meta.dir, "../src/wasm");
 const { default: init, Session, generatePassword } = await import(join(dir, "kraken_wasm.js"));
 await init({ module_or_path: readFileSync(join(dir, "kraken_wasm_bg.wasm")) });
 
@@ -26,7 +25,7 @@ const u = Session.unlock(bytes, pw);
 console.log(`unlock: ${(performance.now() - t).toFixed(0)} ms`);
 const d = JSON.parse(u.item(id));
 assert.equal(d.password, "rotated-pw");
-assert.deepEqual(d.password_history.map((c) => c.value), ["hunter2-but-longer"]);
+assert.deepEqual(d.password_history.map((c: { value: string }) => c.value), ["hunter2-but-longer"]);
 assert.throws(() => Session.unlock(bytes, "wrong password here"), /wrong master password/);
 
 const r = Session.resume(bytes, s.accountKey());

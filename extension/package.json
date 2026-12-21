@@ -4,12 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "bun scripts/build.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/smoke.mjs"
+    "test": "bun scripts/smoke.ts"
   },
   "devDependencies": {
     "@types/chrome": "0.3.10",
     "typescript": "7.1.2"
-  }
+  },
+  "license": "MIT"
 }
