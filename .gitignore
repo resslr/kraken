@@ -1,5 +1,6 @@
 /target
 /extension/node_modules
 /extension/dist
+/extension/dist-firefox
 /extension/src/wasm
 *:Zone.Identifier
