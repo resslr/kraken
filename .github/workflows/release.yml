@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # A release must match its tag and come from main.
+      - run: |
+          for v in "$(jq -r .version extension/public/manifest.json)" "$(jq -r .version extension/package.json)" "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"; do
+            [ "v$v" = "$TAG" ] || { echo "version $v does not match tag $TAG"; exit 1; }
+          done
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - working-directory: extension
+        run: bun install --frozen-lockfile && bun run build
+      - run: |
+          mkdir release
+          (cd extension/dist && zip -qr -X "../../release/kraken-chrome-$TAG.zip" .)
+          (cd extension/dist-firefox && zip -qr -X "../../release/kraken-firefox-untested-$TAG.zip" .)
+          (cd release && sha256sum *.zip > SHA256SUMS)
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*.zip
+      # checkout leaves a plain ref, so fetch the annotated tag that holds the notes.
+      - run: |
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          gh release create "$TAG" release/* --draft --prerelease --verify-tag --title "Kraken $TAG" --notes-from-tag

@@ -12,6 +12,12 @@
 
 Not built yet: sync server, sharing, social recovery, breach checks, mobile apps. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Install
+
+Download `kraken-chrome-<version>.zip` from [Releases](https://github.com/resslr/kraken/releases) and unzip it into a folder you will keep. In `chrome://extensions`, turn on Developer mode, press **Load unpacked** and choose the folder. To update, replace the files in that same folder and press reload: removing the extension deletes its vault.
+
+To check that a download was built by this repository, run `gh attestation verify <file> --repo resslr/kraken`.
+
 ## Build
 
 Requires Rust (1.88+), the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` 0.2.130, and [Bun](https://bun.sh).
