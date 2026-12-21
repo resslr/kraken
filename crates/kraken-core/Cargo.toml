@@ -19,4 +19,5 @@ libcrux-ml-dsa = { version = "0.0.13", default-features = false, features = ["st
 serde = { version = "1", features = ["derive"] }
 serde_bytes = "0.11"
 sha2 = "0.11.3"
+url = "2.5.9"
 zeroize = { version = "1.9.2", features = ["derive"] }

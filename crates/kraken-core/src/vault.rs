@@ -6,7 +6,7 @@ use crate::crypto::{
     kdf::{self, KdfParams},
 };
 use crate::identity::{Identity, IdentitySeeds, PublicIdentity};
-use crate::log::{COMMIT_VERSION, CommitBody, Envelope, Log, Scope, SignedCommit};
+use crate::log::{COMMIT_VERSION, CommitBody, CommitId, Envelope, Log, Scope, SignedCommit};
 use crate::model::{AccountOp, Change, Field, Id, Item, PersonaOp, State};
 use crate::serde_util::{from_cbor, to_cbor};
 use crate::{Error, Result, rand};
@@ -90,6 +90,8 @@ pub struct Vault {
     identity: Identity,
     log: Log,
     state: State,
+    // Commits that failed to load, written back unchanged on export.
+    quarantine: Vec<SignedCommit>,
 }
 
 fn envelope_aad(scope: &Scope) -> Result<Vec<u8>> {
@@ -121,6 +123,7 @@ impl Vault {
             identity: Identity::from_seeds(seeds)?,
             log: Log::default(),
             state: State::default(),
+            quarantine: Vec::new(),
         };
         vault.create_persona("Personal", now_ms)?;
         Ok(vault)
@@ -164,9 +167,33 @@ impl Vault {
             identity,
             log: Log::default(),
             state: State::default(),
+            quarantine: Vec::new(),
         };
-        vault.merge(file.commits)?;
+        vault.load(file.commits);
         Ok(vault)
+    }
+
+    // Unlike merge, sets bad commits aside so one corrupt commit cannot lock the owner out.
+    fn load(&mut self, commits: Vec<SignedCommit>) {
+        let authors = [self.identity.public.clone()];
+        let mut parsed = Vec::with_capacity(commits.len());
+        for c in commits {
+            match from_cbor::<CommitBody>(&c.body) {
+                Ok(b) => parsed.push((b.lamport, c)),
+                Err(_) => self.quarantine.push(c),
+            }
+        }
+        parsed.sort_by_key(|(lamport, c)| (*lamport, c.id()));
+        for (_, c) in parsed {
+            if self.log.insert(c.clone(), &authors).is_err() {
+                self.quarantine.push(c);
+            }
+        }
+        self.rebuild();
+    }
+
+    pub fn rejected_commits(&self) -> usize {
+        self.quarantine.len()
     }
 
     pub fn export(&self) -> Result<Vec<u8>> {
@@ -177,7 +204,7 @@ impl Vault {
             wrapped_account_key: self.wrapped_account_key.clone(),
             identity: self.identity.public.clone(),
             wrapped_identity: self.wrapped_identity.clone(),
-            commits: self.log.signed().cloned().collect(),
+            commits: self.log.signed().chain(&self.quarantine).cloned().collect(),
         })
     }
 
@@ -232,6 +259,18 @@ impl Vault {
         }
         if added > 0 {
             self.log = log;
+            // A merge can supply the parent a set-aside commit was missing.
+            let held = std::mem::take(&mut self.quarantine);
+            let mut held: Vec<_> = held
+                .into_iter()
+                .map(|c| (from_cbor::<CommitBody>(&c.body).map(|b| b.lamport).unwrap_or(u64::MAX), c))
+                .collect();
+            held.sort_by_key(|(lamport, c)| (*lamport, c.id()));
+            for (_, c) in held {
+                if self.log.insert(c.clone(), &authors).is_err() {
+                    self.quarantine.push(c);
+                }
+            }
             self.rebuild();
         }
         Ok(added)
@@ -239,8 +278,8 @@ impl Vault {
 
     fn rebuild(&mut self) {
         let mut state = State::default();
-        for (_, _, body) in self.log.ordered() {
-            apply(&mut state, &self.account_key, body);
+        for (id, _, body) in self.log.ordered() {
+            apply(&mut state, &self.account_key, &id, body);
         }
         self.state = state;
     }
@@ -261,12 +300,13 @@ impl Vault {
             author: self.identity.fingerprint(),
             parents: self.log.heads().into_iter().map(|h| serde_bytes::ByteBuf::from(h.to_vec())).collect(),
             lamport: self.log.next_lamport(),
-            timestamp_ms: now_ms,
+            timestamp_ms: now_ms.max(self.log.max_timestamp() + 1),
             envelopes,
         };
         let signed = SignedCommit::sign(&self.identity, &body)?;
+        let id = signed.id();
         self.log.insert(signed, std::slice::from_ref(&self.identity.public))?;
-        apply(&mut self.state, &self.account_key, &body);
+        apply(&mut self.state, &self.account_key, &id, &body);
         Ok(())
     }
 
@@ -399,10 +439,10 @@ impl Vault {
     }
 
     pub fn items_for_url(&self, url: &str) -> Vec<ItemSummary> {
-        let Some(page) = host_of(url) else { return Vec::new() };
+        let Some(page) = site(url, false) else { return Vec::new() };
         self.items(None, false)
             .into_iter()
-            .filter(|i| i.urls.iter().filter_map(|u| host_of(u)).any(|h| host_matches(&page, &h)))
+            .filter(|i| i.urls.iter().filter_map(|u| site(u, true)).any(|s| site_matches(&page, &s)))
             .collect()
     }
 }
@@ -421,7 +461,8 @@ fn summary(i: &Item) -> ItemSummary {
 
 // Envelopes that fail to decrypt or decode are skipped rather than aborting the
 // replay, so every replica derives the same state from the same log.
-fn apply(state: &mut State, account_key: &Key32, body: &CommitBody) {
+fn apply(state: &mut State, account_key: &Key32, id: &CommitId, body: &CommitBody) {
+    let stamp = (body.timestamp_ms, body.lamport, *id);
     for env in &body.envelopes {
         let Ok(aad) = envelope_aad(&env.scope) else { continue };
         match &env.scope {
@@ -439,30 +480,54 @@ fn apply(state: &mut State, account_key: &Key32, body: &CommitBody) {
                 let pt = Zeroizing::new(pt);
                 let Ok(ops) = from_cbor::<Vec<PersonaOp>>(&pt) else { continue };
                 for op in ops {
-                    state.apply_persona(pid, op, body.timestamp_ms);
+                    state.apply_persona(pid, op, stamp);
                 }
             }
         }
     }
 }
 
-fn host_of(url: &str) -> Option<String> {
-    let url = url.trim();
-    let rest = url.split_once("://").map_or(url, |(_, r)| r);
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    let host = if host_port.starts_with('[') {
-        host_port.split_inclusive(']').next()?
-    } else {
-        host_port.split(':').next()?
-    };
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    (!host.is_empty()).then_some(host)
+struct Site {
+    https: bool,
+    host: url::Host<String>,
+    port: Option<u16>,
 }
 
-// Exact host or a subdomain of the saved host. Lookalike domains never match.
-fn host_matches(page: &str, saved: &str) -> bool {
-    page == saved || page.strip_suffix(saved).is_some_and(|p| p.ends_with('.'))
+// Pages must be http(s). A saved URL without a scheme is taken as https.
+fn site(raw: &str, saved: bool) -> Option<Site> {
+    let raw = raw.trim();
+    let parsed =
+        if saved && !raw.contains("://") { url::Url::parse(&format!("https://{raw}")) } else { url::Url::parse(raw) }
+            .ok()?;
+    let https = match parsed.scheme() {
+        "https" => true,
+        "http" => false,
+        _ => return None,
+    };
+    let host = match parsed.host()? {
+        url::Host::Domain(d) => {
+            let d = d.trim_end_matches('.');
+            if d.is_empty() {
+                return None;
+            }
+            url::Host::Domain(d.to_string())
+        }
+        other => other.to_owned(),
+    };
+    Some(Site { https, host, port: parsed.port() })
+}
+
+// An https login is never offered on http.
+fn site_matches(page: &Site, saved: &Site) -> bool {
+    if saved.https && !page.https || page.port != saved.port {
+        return false;
+    }
+    match (&page.host, &saved.host) {
+        (url::Host::Domain(p), url::Host::Domain(s)) => {
+            p == s || (s.contains('.') && p.strip_suffix(s.as_str()).is_some_and(|rest| rest.ends_with('.')))
+        }
+        (p, s) => p == s,
+    }
 }
 
 #[cfg(test)]
@@ -523,14 +588,14 @@ mod tests {
     fn update_keeps_password_history() {
         let mut v = vault();
         let p = personal(&v);
-        let id = v.create_item(&p, &login("A", "u", "one", "a.test"), 10).unwrap();
-        v.update_item(&id, &ItemInput { password: Some("two".into()), ..Default::default() }, 20).unwrap();
-        v.update_item(&id, &ItemInput { password: Some("three".into()), ..Default::default() }, 30).unwrap();
+        let id = v.create_item(&p, &login("A", "u", "one", "a.test"), 2_010).unwrap();
+        v.update_item(&id, &ItemInput { password: Some("two".into()), ..Default::default() }, 2_020).unwrap();
+        v.update_item(&id, &ItemInput { password: Some("three".into()), ..Default::default() }, 2_030).unwrap();
         let d = v.item(&id).unwrap();
         assert_eq!(d.password, "three");
         let hist: Vec<_> = d.password_history.iter().map(|c| c.value.as_str()).collect();
         assert_eq!(hist, ["one", "two"]);
-        assert_eq!(d.summary.updated_ms, 30);
+        assert_eq!(d.summary.updated_ms, 2_030);
     }
 
     #[test]
@@ -648,5 +713,80 @@ mod tests {
         assert!(v.items_for_url("https://github.com.evil.test/").is_empty());
         assert!(v.items_for_url("https://evilgithub.com/").is_empty());
         assert!(v.items_for_url("https://user@evil.test/@github.com").is_empty());
+    }
+    #[test]
+    fn url_matching_checks_scheme_port_and_idn() {
+        let mut v = vault();
+        let p = personal(&v);
+        v.create_item(&p, &login("GH", "u", "p", "https://github.com/login"), 2_000).unwrap();
+        assert!(v.items_for_url("about:blank#://github.com").is_empty());
+        assert!(v.items_for_url("http://github.com/").is_empty());
+        assert!(v.items_for_url("https://github.com:8443/").is_empty());
+        assert!(v.items_for_url("chrome://newtab/").is_empty());
+        assert!(v.items_for_url("https://evil.test\\@github.com/").is_empty());
+
+        v.create_item(&p, &login("Dev", "u", "p", "localhost:3000"), 2_001).unwrap();
+        assert_eq!(v.items_for_url("https://localhost:3000/").len(), 1);
+        assert!(v.items_for_url("https://localhost:8080/").is_empty());
+
+        v.create_item(&p, &login("Plain", "u", "p", "http://intranet.test"), 2_002).unwrap();
+        assert_eq!(v.items_for_url("http://intranet.test/").len(), 1);
+        assert_eq!(v.items_for_url("https://intranet.test/").len(), 1);
+
+        v.create_item(&p, &login("Books", "u", "p", "https://bücher.de"), 2_003).unwrap();
+        assert_eq!(v.items_for_url("https://xn--bcher-kva.de/").len(), 1);
+
+        v.create_item(&p, &login("Bare", "u", "p", "io"), 2_004).unwrap();
+        assert!(v.items_for_url("https://evil.github.io/").is_empty());
+    }
+
+    #[test]
+    fn later_edit_wins_over_device_with_more_commits() {
+        let mut a = vault();
+        let p = personal(&a);
+        let id = a.create_item(&p, &login("Bank", "u", "base", "bank.test"), 2_000).unwrap();
+        let mut b = Vault::unlock(&a.export().unwrap(), PW).unwrap();
+        for n in 0..5 {
+            a.update_item(&id, &ItemInput { notes: Some(format!("note {n}")), ..Default::default() }, 2_100 + n)
+                .unwrap();
+        }
+        a.update_item(&id, &ItemInput { password: Some("from-a".into()), ..Default::default() }, 2_200).unwrap();
+        b.update_item(&id, &ItemInput { password: Some("from-b".into()), ..Default::default() }, 9_000).unwrap();
+
+        let (from_a, from_b) = (a.commits(), b.commits());
+        a.merge(from_b).unwrap();
+        b.merge(from_a).unwrap();
+        for v in [&a, &b] {
+            let d = v.item(&id).unwrap();
+            assert_eq!(d.password, "from-b");
+            let hist: Vec<_> = d.password_history.iter().map(|c| c.value.as_str()).collect();
+            assert_eq!(hist, ["base", "from-a"]);
+        }
+
+        // A causally later edit wins even if this device's clock is behind.
+        a.update_item(&id, &ItemInput { password: Some("after".into()), ..Default::default() }, 1).unwrap();
+        b.merge(a.commits()).unwrap();
+        assert_eq!(b.item(&id).unwrap().password, "after");
+    }
+
+    #[test]
+    fn corrupt_commit_is_set_aside_not_fatal() {
+        let mut v = vault();
+        let p = personal(&v);
+        let keep = v.create_item(&p, &login("Keep", "u", "p1", "a.test"), 2_000).unwrap();
+        let lost = v.create_item(&p, &login("Lost", "u", "p2", "b.test"), 2_001).unwrap();
+        let mut file = Vault::parse(&v.export().unwrap()).unwrap();
+        let last = file.commits.last_mut().unwrap();
+        let n = last.body.len() - 1;
+        last.body[n] ^= 1;
+        let damaged = to_cbor(&file).unwrap();
+
+        let u = Vault::unlock(&damaged, PW).unwrap();
+        assert_eq!(u.rejected_commits(), 1);
+        assert_eq!(u.item(&keep).unwrap().password, "p1");
+        assert!(u.item(&lost).is_err());
+
+        let again = Vault::unlock(&u.export().unwrap(), PW).unwrap();
+        assert_eq!(again.rejected_commits(), 1);
     }
 }

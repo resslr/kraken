@@ -58,6 +58,11 @@ impl Session {
         self.vault.log().len()
     }
 
+    #[wasm_bindgen(js_name = rejectedCommits)]
+    pub fn rejected_commits(&self) -> usize {
+        self.vault.rejected_commits()
+    }
+
     pub fn personas(&self) -> Result<String, JsError> {
         json(&self.vault.personas())
     }

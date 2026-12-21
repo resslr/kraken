@@ -101,6 +101,11 @@ impl Log {
         self.heads.iter().filter_map(|h| self.commits.get(h)).map(|(_, b)| b.lamport).max().unwrap_or(0) + 1
     }
 
+    /// New local commits are stamped above this.
+    pub fn max_timestamp(&self) -> u64 {
+        self.commits.values().map(|(_, b)| b.timestamp_ms).max().unwrap_or(0)
+    }
+
     pub fn signed(&self) -> impl Iterator<Item = &SignedCommit> {
         self.ordered().into_iter().map(|(_, s, _)| s)
     }

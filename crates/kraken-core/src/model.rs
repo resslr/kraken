@@ -47,28 +47,43 @@ pub struct Change<T> {
 
 pub const HISTORY_LIMIT: usize = 32;
 
+/// (timestamp, lamport, commit id). Local commits are stamped above every commit
+/// already seen, so only truly concurrent writes are decided by wall clock.
+pub type Stamp = (u64, u64, [u8; 32]);
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Register<T> {
     pub value: T,
     pub changed_ms: u64,
+    #[serde(skip)]
+    stamp: Stamp,
     pub history: Vec<Change<T>>,
 }
 
 impl<T: Clone + PartialEq> Register<T> {
-    fn new(value: T, at: u64) -> Self {
-        Self { value, changed_ms: at, history: Vec::new() }
+    fn new(value: T, stamp: Stamp) -> Self {
+        Self { value, changed_ms: stamp.0, stamp, history: Vec::new() }
     }
 
-    fn set(&mut self, value: T, at: u64) {
-        if value == self.value {
-            return;
+    fn set(&mut self, value: T, stamp: Stamp) {
+        if stamp > self.stamp {
+            if value != self.value {
+                let old = std::mem::replace(&mut self.value, value);
+                self.record(old, self.changed_ms);
+                self.changed_ms = stamp.0;
+            }
+            self.stamp = stamp;
+        } else if value != self.value {
+            self.record(value, stamp.0);
         }
-        let old = std::mem::replace(&mut self.value, value);
-        self.history.push(Change { value: old, changed_ms: self.changed_ms });
+    }
+
+    fn record(&mut self, value: T, at: u64) {
+        self.history.push(Change { value, changed_ms: at });
+        self.history.sort_by_key(|c| c.changed_ms);
         if self.history.len() > HISTORY_LIMIT {
             self.history.remove(0);
         }
-        self.changed_ms = at;
     }
 }
 
@@ -118,14 +133,15 @@ impl State {
 
     // Ops that target an item outside the envelope's persona are ignored, so a
     // persona key can only ever modify that persona's items.
-    pub(crate) fn apply_persona(&mut self, persona: &Id, op: PersonaOp, at: u64) {
+    pub(crate) fn apply_persona(&mut self, persona: &Id, op: PersonaOp, stamp: Stamp) {
+        let at = stamp.0;
         match op {
             PersonaOp::CreateItem { id } => {
                 self.items.entry(id.clone()).or_insert(Item {
                     id,
                     persona: persona.clone(),
                     fields: BTreeMap::new(),
-                    urls: Register::new(Vec::new(), at),
+                    urls: Register::new(Vec::new(), (at, 0, [0; 32])),
                     deleted: false,
                     created_ms: at,
                     updated_ms: at,
@@ -135,14 +151,14 @@ impl State {
                 if let Some(i) = in_scope(&mut self.items, persona, &item) {
                     i.fields
                         .entry(field)
-                        .and_modify(|r| r.set(value.clone(), at))
-                        .or_insert_with(|| Register::new(value, at));
+                        .and_modify(|r| r.set(value.clone(), stamp))
+                        .or_insert_with(|| Register::new(value, stamp));
                     i.updated_ms = i.updated_ms.max(at);
                 }
             }
             PersonaOp::SetUrls { item, urls } => {
                 if let Some(i) = in_scope(&mut self.items, persona, &item) {
-                    i.urls.set(urls, at);
+                    i.urls.set(urls, stamp);
                     i.updated_ms = i.updated_ms.max(at);
                 }
             }
