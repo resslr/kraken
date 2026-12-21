@@ -313,9 +313,9 @@
       "name": "Rail navigation",
       "kind": "nav",
       "refersTo": "nav-item",
-      "description": "Quiet persona list; active item carries a graphite dot.",
+      "description": "Quiet persona list; the active item is tinted and bordered.",
       "html": "<ul class=\"ds-nav\"><li><button class=\"ds-nav-item\">All items</button></li><li><button class=\"ds-nav-item active\">Personal<span class=\"ds-count\">3</span></button></li><li><button class=\"ds-nav-item\">Work<span class=\"ds-count\">2</span></button></li></ul>",
-      "css": ".ds-nav{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1px;width:196px}.ds-nav-item{width:100%;display:flex;align-items:center;gap:10px;min-height:32px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:var(--text-2,#67645e);font:400 14px Archivo,system-ui,sans-serif;text-align:left;cursor:pointer}.ds-nav-item::before{content:'';width:5px;height:5px;border-radius:50%;background:transparent}.ds-nav-item:hover{color:var(--text,#1d1c1a);background:var(--panel-sunk,#ebe9e5)}.ds-nav-item.active{color:var(--text,#1d1c1a);font-weight:550}.ds-nav-item.active::before{background:var(--text,#1d1c1a)}.ds-nav-item:focus-visible{outline:2px solid var(--focus,#1d1c1a);outline-offset:2px}.ds-count{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-2,#67645e);font-weight:400}"
+      "css": ".ds-nav{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1px;width:196px}.ds-nav-item{width:100%;display:flex;align-items:center;gap:10px;min-height:32px;padding:0 9px;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--text-2,#67645e);font:400 14px Archivo,system-ui,sans-serif;text-align:left;cursor:pointer}.ds-nav-item:hover{color:var(--text,#1d1c1a);background:var(--panel-sunk,#ebe9e5);border-color:var(--line,#e0ded9)}.ds-nav-item.active{color:var(--text,#1d1c1a);font-weight:550;background:var(--sel,#e7e5e0);border-color:var(--line-strong,#c2bfb8)}.ds-nav-item:focus-visible{outline:2px solid var(--focus,#1d1c1a);outline-offset:2px}.ds-count{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-2,#67645e);font-weight:400}"
     },
     {
       "name": "List row",

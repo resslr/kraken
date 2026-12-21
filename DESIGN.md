@@ -141,7 +141,7 @@ components:
 
 A password manager in the Braun / Rams manner: quiet, neutral, exact. A warm off-white ground (graphite in dark mode) carries everything; regions are separated by 1px hairlines, never by colour slabs, cards, or boxes. Type is Archivo, small and in sentence case. The only machined parts on screen are the buttons and the joined tool keys, kept from the previous build because the user liked them; everything around them stays flat and recessive so they read as the controls.
 
-Red is a point, not a surface: the primary button and error text. Violet belongs to the logo alone. Selection is a faint warm tint; the active persona carries a small graphite dot. Mono appears only where the content is machine material: secrets, fingerprints, TOTP input.
+Red is a point, not a surface: the primary button and error text. Violet belongs to the logo alone. Selection is a faint warm tint; the active persona is a tinted, bordered item. Mono appears only where the content is machine material: secrets, fingerprints, TOTP input.
 
 Confirmed rejections: the vault-hardware skeuomorphism (rejected 2026-12-20 as nostalgia slop: vault doors, screws, pinstripe metal) and the red-rail "industrial multi-tool" world (rejected 2026-12-21 as lacking taste: red scale rail, steel liners, persona plates; only its buttons and tool keys survived).
 
@@ -219,7 +219,7 @@ Flat. The page has no shadows; structure is hairlines and one tonal step. Depth 
 
 ## Shapes
 
-One radius (4px) for buttons, tool keys, fields, nav items, and bar buttons. Joined tool keys share borders and round only their outer corners; a field followed by tool keys joins the same way. The only circle is the 5px active-nav dot. Icons are 16px stroked SVG line drawings (1.5px stroke, round caps).
+One radius (4px) for buttons, tool keys, fields, nav items, and bar buttons. Joined tool keys share borders and round only their outer corners; a field followed by tool keys joins the same way. No decorative circles. Icons are 16px stroked SVG line drawings (1.5px stroke, round caps).
 
 ## Components
 
@@ -248,7 +248,7 @@ Compact square keys (34px; 30px in rows and history) that hang off a field or ro
 - Autofilled fields keep the `field` background and the ink colour, not Chrome's autofill tint.
 
 ### Navigation
-Rail items: 32px, transparent, `text-2`, 10px gap to a 5px dot slot. Hover takes `panel-sunk`. Active is `text` at 550 with a graphite dot; never red, never a filled bar. Counts sit right in tabular 12px. The "New persona" input is borderless until hover.
+Rail items: 32px, 4px radius, `text-2`, with a transparent 1px border so states never shift the layout. Hover takes `panel-sunk` and a `line` border. Active is `text` at 550 on `sel` with a `line-strong` border, matching the selected list row; never red. Pressing shows the active look at once, and focus stays on the chosen item after the page redraws. Counts sit right in tabular 12px. The "New persona" input is borderless until hover.
 
 ### List rows
 Two-line rows (title 550, caption line) closed by hairlines. Hover `panel-sunk`; active `sel` with title at 650. When a row is selected with the pointer, its tool keys pivot out from the row's bottom-right corner (200ms, `--ease-out` = `cubic-bezier(0.23, 1, 0.32, 1)`, from -35deg at 0.2 opacity, second key 30ms later). Keyboard selection shows them without motion; no motion under reduced-motion.
@@ -262,7 +262,7 @@ Two-line rows (title 550, caption line) closed by hairlines. Hover `panel-sunk`;
 - **Do** confirm copy actions by swapping the tool key's icon for a check.
 - **Do** keep `text-2` at or above its measured AA ratios on `ground` and `sel` when adjusting tints.
 - **Do** honour `prefers-reduced-motion` by removing all animation and transition.
-- **Do** keep motion short and ease-out (`--ease-out`, under 300ms), never ease-in. Hover moves only `background-color`/`color` over 150ms (`--hover-dur`); the button sheen is a fixed overlay, because swapping gradients cannot interpolate and flashes. Press scales to 0.97 (160ms). Hover styles apply only under `(hover: hover) and (pointer: fine)`. Keyboard-initiated actions do not animate.
+- **Do** keep motion short and ease-out (`--ease-out`, under 300ms), never ease-in. Hover moves only `background-color`/`color` (and `border-color` on rail items) over 150ms (`--hover-dur`); the button sheen is a fixed overlay, because swapping gradients cannot interpolate and flashes. Press scales to 0.97 (160ms). Hover styles apply only under `(hover: hover) and (pointer: fine)`. Keyboard-initiated actions do not animate.
 
 ### Don't:
 - **Don't** add cards, colour slabs, or shadowed panels; only buttons and tool keys are raised.

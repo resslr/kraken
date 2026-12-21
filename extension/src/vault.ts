@@ -197,7 +197,9 @@ function paintMain({ status, personas, items, detail: current }: MainData): void
     detail.append(h("p", { class: "empty" }, view.trash ? "Select an item to restore it." : "Select an item, or press New item."));
   }
 
+  const navFocused = document.activeElement?.classList.contains("nav");
   mount(app, h("div", { class: "layout" }, rail, listPane, detail));
+  if (navFocused) rail.querySelector<HTMLElement>(".nav.active")?.focus();
 }
 
 function listRow(i: ItemSummary, active: boolean, select: () => void): HTMLElement {
