@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
 use crate::crypto::Key32;
+use crate::passkey::Passkey;
 
 pub type Id = String;
 
@@ -38,11 +39,33 @@ pub enum AccountOp {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub enum PersonaOp {
-    CreateItem { id: Id },
-    SetField { item: Id, field: Field, value: String },
-    SetUrls { item: Id, urls: Vec<String> },
-    DeleteItem { item: Id },
-    RestoreItem { item: Id },
+    CreateItem {
+        id: Id,
+    },
+    SetField {
+        item: Id,
+        field: Field,
+        value: String,
+    },
+    SetUrls {
+        item: Id,
+        urls: Vec<String>,
+    },
+    DeleteItem {
+        item: Id,
+    },
+    RestoreItem {
+        item: Id,
+    },
+    AddPasskey {
+        item: Id,
+        passkey: Passkey,
+    },
+    RemovePasskey {
+        item: Id,
+        #[serde(with = "serde_bytes")]
+        credential_id: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Serialize)]
@@ -114,6 +137,7 @@ pub struct Item {
     pub persona: Id,
     pub fields: BTreeMap<Field, Register<String>>,
     pub urls: Register<Vec<String>>,
+    pub passkeys: Vec<Passkey>,
     pub deleted: bool,
     pub created_ms: u64,
     pub updated_ms: u64,
@@ -172,6 +196,7 @@ impl State {
                     persona: persona.clone(),
                     fields: BTreeMap::new(),
                     urls: Register::new(Vec::new(), (at, 0, [0; 32])),
+                    passkeys: Vec::new(),
                     deleted: false,
                     created_ms: at,
                     updated_ms: at,
@@ -195,6 +220,20 @@ impl State {
             PersonaOp::DeleteItem { item } => {
                 if let Some(i) = in_scope(&mut self.items, persona, &item) {
                     i.deleted = true;
+                    i.updated_ms = i.updated_ms.max(at);
+                }
+            }
+            PersonaOp::AddPasskey { item, passkey } => {
+                if let Some(i) = in_scope(&mut self.items, persona, &item) {
+                    if i.passkeys.iter().all(|p| p.credential_id != passkey.credential_id) {
+                        i.passkeys.push(passkey);
+                    }
+                    i.updated_ms = i.updated_ms.max(at);
+                }
+            }
+            PersonaOp::RemovePasskey { item, credential_id } => {
+                if let Some(i) = in_scope(&mut self.items, persona, &item) {
+                    i.passkeys.retain(|p| p.credential_id != credential_id);
                     i.updated_ms = i.updated_ms.max(at);
                 }
             }

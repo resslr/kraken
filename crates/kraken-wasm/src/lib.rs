@@ -1,8 +1,9 @@
 use kraken_core::Vault;
 use kraken_core::crypto::kdf::KdfParams;
 use kraken_core::generator::{self, PasswordRules};
-use kraken_core::vault::ItemInput;
-use serde::Serialize;
+use kraken_core::passkey::unb64;
+use kraken_core::vault::{ImportTarget, ItemInput, PasskeyRequest, PasskeyTarget};
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 fn err(e: impl std::fmt::Display) -> JsError {
@@ -19,6 +20,21 @@ fn input(s: &str) -> Result<ItemInput, JsError> {
 
 fn ms(now: f64) -> u64 {
     if now.is_finite() && now > 0.0 { now as u64 } else { 0 }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Ceremony {
+    origin: String,
+    rp_id: String,
+    challenge: String,
+    verified: bool,
+}
+
+impl Ceremony {
+    fn request(&self) -> PasskeyRequest<'_> {
+        PasskeyRequest { origin: &self.origin, rp_id: &self.rp_id, challenge: &self.challenge, verified: self.verified }
+    }
 }
 
 #[wasm_bindgen]
@@ -85,6 +101,60 @@ impl Session {
         json(&self.vault.item(id).map_err(err)?)
     }
 
+    pub fn totp(&self, id: &str, now: f64) -> Result<String, JsError> {
+        json(&kraken_core::totp::code(&self.vault.item(id).map_err(err)?.totp, ms(now)).map_err(err)?)
+    }
+
+    #[wasm_bindgen(js_name = verifyPassword)]
+    pub fn verify_password(&self, password: &str) -> Result<(), JsError> {
+        self.vault.verify_password(password).map_err(err)
+    }
+
+    #[wasm_bindgen(js_name = mergeBackup)]
+    pub fn merge_backup(&mut self, backup: &[u8], password: &str) -> Result<usize, JsError> {
+        self.vault.merge_backup(backup, password).map_err(err)
+    }
+
+    /// Without a persona, each Bitwarden folder becomes one.
+    #[wasm_bindgen(js_name = importBitwarden)]
+    pub fn import_bitwarden(&mut self, text: &str, persona: Option<String>, now: f64) -> Result<String, JsError> {
+        let target = persona.as_deref().map_or(ImportTarget::Folders, ImportTarget::Persona);
+        json(&self.vault.import_bitwarden(text, target, ms(now)).map_err(err)?)
+    }
+
+    pub fn passkeys(&self, rp_id: &str, allowed: Vec<String>) -> Result<String, JsError> {
+        let allowed = allowed.iter().map(|id| unb64(id)).collect::<Result<Vec<_>, _>>().map_err(err)?;
+        json(&self.vault.passkeys(rp_id, &allowed))
+    }
+
+    #[wasm_bindgen(js_name = createPasskey)]
+    pub fn create_passkey(
+        &mut self,
+        ceremony: &str,
+        user_id: &str,
+        user_name: &str,
+        item: Option<String>,
+        persona: &str,
+        now: f64,
+    ) -> Result<String, JsError> {
+        let c: Ceremony = serde_json::from_str(ceremony).map_err(err)?;
+        let target = item.as_deref().map_or(PasskeyTarget::NewIn(persona), PasskeyTarget::Item);
+        let user_id = unb64(user_id).map_err(err)?;
+        json(&self.vault.create_passkey(&c.request(), user_id, user_name, target, ms(now)).map_err(err)?)
+    }
+
+    #[wasm_bindgen(js_name = usePasskey)]
+    pub fn use_passkey(&self, ceremony: &str, item: &str, credential: &str, now: f64) -> Result<String, JsError> {
+        let c: Ceremony = serde_json::from_str(ceremony).map_err(err)?;
+        let id = unb64(credential).map_err(err)?;
+        json(&self.vault.use_passkey(&c.request(), item, &id, ms(now)).map_err(err)?)
+    }
+
+    #[wasm_bindgen(js_name = removePasskey)]
+    pub fn remove_passkey(&mut self, item: &str, credential: &str, now: f64) -> Result<(), JsError> {
+        self.vault.remove_passkey(item, &unb64(credential).map_err(err)?, ms(now)).map_err(err)
+    }
+
     #[wasm_bindgen(js_name = createPersona)]
     pub fn create_persona(&mut self, name: &str, now: f64) -> Result<String, JsError> {
         self.vault.create_persona(name, ms(now)).map_err(err)
@@ -119,6 +189,21 @@ impl Session {
     pub fn change_password(&mut self, current: &str, new: &str, now: f64) -> Result<(), JsError> {
         self.vault.change_password(current, new, KdfParams::DEFAULT, ms(now)).map_err(err)
     }
+}
+
+#[wasm_bindgen(js_name = relyingParty)]
+pub fn relying_party(origin: &str, rp_id: Option<String>) -> Result<String, JsError> {
+    kraken_core::vault::relying_party(origin, rp_id.as_deref()).map_err(err)
+}
+
+#[wasm_bindgen(js_name = totpCode)]
+pub fn totp_code(secret: &str, now: f64) -> Result<String, JsError> {
+    json(&kraken_core::totp::code(secret, ms(now)).map_err(err)?)
+}
+
+#[wasm_bindgen(js_name = readQr)]
+pub fn read_qr(rgba: &[u8], width: usize) -> Vec<String> {
+    kraken_core::qr::read(rgba, width)
 }
 
 #[wasm_bindgen(js_name = sameSite)]

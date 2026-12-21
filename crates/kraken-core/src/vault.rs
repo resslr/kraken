@@ -8,8 +8,9 @@ use crate::crypto::{
 use crate::identity::{Identity, IdentitySeeds, PublicIdentity};
 use crate::log::{COMMIT_VERSION, CommitBody, CommitId, Envelope, Log, Scope, SignedCommit};
 use crate::model::{AccountOp, Change, Field, Id, Item, PersonaOp, State};
+use crate::passkey::{Assertion, Passkey, Registration};
 use crate::serde_util::{from_cbor, to_cbor};
-use crate::{Error, Result, rand};
+use crate::{Error, Result, import, rand};
 
 pub const FORMAT_VERSION: u32 = 1;
 pub const MIN_PASSWORD_CHARS: usize = 12;
@@ -71,8 +72,48 @@ pub struct ItemSummary {
     pub title: String,
     pub username: String,
     pub urls: Vec<String>,
+    pub has_totp: bool,
+    pub passkeys: usize,
     pub deleted: bool,
     pub updated_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PasskeyView {
+    pub item: Id,
+    pub credential_id: String,
+    pub rp_id: String,
+    pub user_name: String,
+    pub title: String,
+}
+
+/// Where a new passkey goes: an existing item, or a new one in a persona.
+pub enum PasskeyTarget<'a> {
+    Item(&'a str),
+    NewIn(&'a str),
+}
+
+pub struct PasskeyRequest<'a> {
+    pub origin: &'a str,
+    pub rp_id: &'a str,
+    pub challenge: &'a str,
+    // True only if the master password was just checked.
+    pub verified: bool,
+}
+
+pub enum ImportTarget<'a> {
+    Persona(&'a str),
+    // One persona per Bitwarden folder; items without one go to the first persona.
+    Folders,
+}
+
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ImportReport {
+    pub added: usize,
+    pub duplicates: usize,
+    pub passkeys: usize,
+    pub skipped_passkeys: usize,
+    pub failed: Vec<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -85,6 +126,7 @@ pub struct ItemDetail {
     pub created_ms: u64,
     pub password_history: Vec<Change<String>>,
     pub field_history: Vec<FieldChange>,
+    pub passkey_list: Vec<PasskeyView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -546,6 +588,7 @@ impl Vault {
                 h.sort_by_key(|c| c.changed_ms);
                 h
             },
+            passkey_list: i.passkeys.iter().map(|p| passkey_view(i, p)).collect(),
         })
     }
 
@@ -555,6 +598,172 @@ impl Vault {
             .into_iter()
             .filter(|i| i.urls.iter().filter_map(|u| site(u, true)).any(|s| site_matches(&page, &s)))
             .collect()
+    }
+
+    pub fn verify_password(&self, password: &str) -> Result<()> {
+        let master = kdf::derive(password, &self.salt, self.kdf)?;
+        aead::open(&master.encryption, AAD_ACCOUNT_KEY, &self.wrapped_account_key)
+            .map(|key| drop(Zeroizing::new(key)))
+            .map_err(|_| Error::WrongPassword)
+    }
+
+    /// Brings back everything a backup of this same vault holds and this copy lacks.
+    pub fn merge_backup(&mut self, bytes: &[u8], password: &str) -> Result<usize> {
+        let other = Self::unlock(bytes, password)?;
+        if other.identity.public != self.identity.public {
+            return Err(Error::InvalidInput("this backup belongs to a different vault"));
+        }
+        let known = self.previous_keys.len();
+        for key in other.account_keys() {
+            if !self.account_keys().contains(&key) {
+                self.previous_keys.push(key);
+            }
+        }
+        let added = self.merge(other.commits());
+        if added.is_err() {
+            self.previous_keys.truncate(known);
+        }
+        added
+    }
+
+    /// Saved passkeys a page may use. An empty `allowed` list means any for that site.
+    pub fn passkeys(&self, rp_id: &str, allowed: &[Vec<u8>]) -> Vec<PasskeyView> {
+        let items = self.state.items.values().filter(|i| !i.deleted);
+        items
+            .flat_map(|i| i.passkeys.iter().map(move |p| (i, p)))
+            .filter(|(_, p)| p.rp_id == rp_id && (allowed.is_empty() || allowed.contains(&p.credential_id)))
+            .map(|(i, p)| passkey_view(i, p))
+            .collect()
+    }
+
+    pub fn create_passkey(
+        &mut self,
+        req: &PasskeyRequest,
+        user_id: Vec<u8>,
+        user_name: &str,
+        target: PasskeyTarget,
+        now_ms: u64,
+    ) -> Result<Registration> {
+        let rp_id = relying_party(req.origin, Some(req.rp_id))?;
+        check_text(user_name, 1024)?;
+        let passkey = Passkey::generate(&rp_id, user_id, user_name)?;
+        let done = passkey.register(req.origin, req.challenge, req.verified)?;
+        let (persona, mut ops, item) = match target {
+            PasskeyTarget::Item(id) => {
+                let item = self.state.items.get(id).ok_or(Error::UnknownItem)?;
+                (item.persona.clone(), Vec::new(), id.to_string())
+            }
+            PasskeyTarget::NewIn(persona) => {
+                let id = rand::id()?;
+                let input = ItemInput {
+                    title: Some(rp_id.clone()),
+                    username: Some(user_name.into()),
+                    urls: Some(vec![req.origin.into()]),
+                    ..Default::default()
+                };
+                let mut ops = vec![PersonaOp::CreateItem { id: id.clone() }];
+                ops.extend(self.diff(None, &id, &input)?);
+                (persona.to_string(), ops, id)
+            }
+        };
+        ops.push(PersonaOp::AddPasskey { item, passkey });
+        self.persona_change(&persona, ops, now_ms)?;
+        Ok(done)
+    }
+
+    pub fn use_passkey(
+        &self,
+        req: &PasskeyRequest,
+        item: &str,
+        credential_id: &[u8],
+        now_ms: u64,
+    ) -> Result<Assertion> {
+        let rp_id = relying_party(req.origin, Some(req.rp_id))?;
+        let item = self.state.items.get(item).filter(|i| !i.deleted).ok_or(Error::UnknownItem)?;
+        let passkey = item.passkeys.iter().find(|p| p.credential_id == credential_id && p.rp_id == rp_id);
+        passkey.ok_or(Error::UnknownPasskey)?.sign(req.origin, req.challenge, req.verified, now_ms)
+    }
+
+    pub fn remove_passkey(&mut self, item: &str, credential_id: &[u8], now_ms: u64) -> Result<()> {
+        let found = self.state.items.get(item).ok_or(Error::UnknownItem)?;
+        if found.passkeys.iter().all(|p| p.credential_id != credential_id) {
+            return Ok(());
+        }
+        let persona = found.persona.clone();
+        let op = PersonaOp::RemovePasskey { item: item.into(), credential_id: credential_id.to_vec() };
+        self.persona_change(&persona, vec![op], now_ms)
+    }
+
+    pub fn import_bitwarden(&mut self, text: &str, target: ImportTarget, now_ms: u64) -> Result<ImportReport> {
+        let items = import::bitwarden(text)?;
+        let fallback = match target {
+            ImportTarget::Persona(id) => id.to_string(),
+            ImportTarget::Folders => self.personas().first().ok_or(Error::UnknownPersona)?.id.clone(),
+        };
+        if !self.state.personas.contains_key(&fallback) {
+            return Err(Error::UnknownPersona);
+        }
+        let mut report = ImportReport::default();
+        let mut changes: std::collections::BTreeMap<Id, Vec<PersonaOp>> = Default::default();
+        for entry in items {
+            let title = entry.input.title.clone().unwrap_or_default();
+            let id = rand::id()?;
+            let mut ops = vec![PersonaOp::CreateItem { id: id.clone() }];
+            match self.diff(None, &id, &entry.input) {
+                Ok(fields) => ops.extend(fields),
+                Err(_) => {
+                    report.failed.push(title);
+                    continue;
+                }
+            }
+            if self.holds(&entry) {
+                report.duplicates += 1;
+                continue;
+            }
+            // Written after the current password with the same stamp, so they land in its history.
+            if entry.input.password.as_ref().is_some_and(|p| !p.is_empty()) {
+                ops.extend(
+                    entry
+                        .old_passwords
+                        .iter()
+                        .filter(|p| check_text(p, 64 * 1024).is_ok())
+                        .map(|p| PersonaOp::SetField { item: id.clone(), field: Field::Password, value: p.clone() }),
+                );
+            }
+            report.added += 1;
+            report.passkeys += entry.passkeys.len();
+            report.skipped_passkeys += entry.skipped_passkeys;
+            ops.extend(entry.passkeys.into_iter().map(|passkey| PersonaOp::AddPasskey { item: id.clone(), passkey }));
+            let folder = entry.folder.as_deref().map(str::trim).filter(|f| check_name(f).is_ok());
+            let persona = match (&target, folder) {
+                (ImportTarget::Folders, Some(name)) => {
+                    match self.state.personas.values().find(|p| p.name == name).map(|p| p.id.clone()) {
+                        Some(id) => id,
+                        None => self.create_persona(name, now_ms)?,
+                    }
+                }
+                _ => fallback.clone(),
+            };
+            changes.entry(persona).or_default().extend(ops);
+        }
+        for (persona, ops) in changes {
+            self.persona_change(&persona, ops, now_ms)?;
+        }
+        Ok(report)
+    }
+
+    // Lets the same export be imported twice without doubling every login.
+    fn holds(&self, entry: &import::Imported) -> bool {
+        self.state.items.values().filter(|i| !i.deleted).any(|i| {
+            entry.input.fields().iter().all(|(f, v)| i.get(*f) == v.as_deref().unwrap_or_default())
+                && i.urls.value.iter().map(String::as_str).eq(entry
+                    .input
+                    .urls
+                    .iter()
+                    .flatten()
+                    .map(|u| u.trim())
+                    .filter(|u| !u.is_empty()))
+        })
     }
 
     /// Compares a login typed on a page with the ones saved for that page.
@@ -591,6 +800,29 @@ pub fn same_site(from: &str, to: &str) -> bool {
     }
 }
 
+fn passkey_view(i: &Item, p: &Passkey) -> PasskeyView {
+    PasskeyView {
+        item: i.id.clone(),
+        credential_id: crate::passkey::b64(&p.credential_id),
+        rp_id: p.rp_id.clone(),
+        user_name: p.user_name.clone(),
+        title: i.get(Field::Title).into(),
+    }
+}
+
+/// The WebAuthn relying party a page may use: its own host or a parent domain
+/// that is not a public suffix, over https (or on localhost).
+pub fn relying_party(origin: &str, rp_id: Option<&str>) -> Result<String> {
+    let denied = Error::InvalidInput("this site may not use that passkey domain");
+    let Some(Site { https, host: url::Host::Domain(host), .. }) = site(origin, false) else { return Err(denied) };
+    if !https && host != "localhost" && !host.ends_with(".localhost") {
+        return Err(denied);
+    }
+    let rp = rp_id.unwrap_or(&host);
+    let parent = || host.strip_suffix(rp).is_some_and(|rest| rest.ends_with('.')) && !is_public_suffix(rp);
+    if host == rp || parent() { Ok(rp.into()) } else { Err(denied) }
+}
+
 fn summary(i: &Item) -> ItemSummary {
     ItemSummary {
         id: i.id.clone(),
@@ -598,6 +830,8 @@ fn summary(i: &Item) -> ItemSummary {
         title: i.get(Field::Title).into(),
         username: i.get(Field::Username).into(),
         urls: i.urls.value.clone(),
+        has_totp: !i.get(Field::Totp).is_empty(),
+        passkeys: i.passkeys.len(),
         deleted: i.deleted,
         updated_ms: i.updated_ms,
     }
@@ -1064,5 +1298,155 @@ mod tests {
         assert!(!same_site("https://example.com/", "https://example.com:8443/"));
         assert!(!same_site("https://example.com/", "https://example.org/"));
         assert!(!same_site("https://example.com/", "about:blank"));
+    }
+
+    const CHALLENGE: &str = "dGVzdC1jaGFsbGVuZ2U";
+
+    fn request<'a>(origin: &'a str, rp_id: &'a str, verified: bool) -> PasskeyRequest<'a> {
+        PasskeyRequest { origin, rp_id, challenge: CHALLENGE, verified }
+    }
+
+    #[test]
+    fn relying_party_is_the_host_or_a_registrable_parent() {
+        let ok = |o, r| relying_party(o, r).ok();
+        assert_eq!(ok("https://login.example.com", None).as_deref(), Some("login.example.com"));
+        assert_eq!(ok("https://login.example.com", Some("example.com")).as_deref(), Some("example.com"));
+        assert_eq!(ok("http://localhost:8080", None).as_deref(), Some("localhost"));
+        for (origin, rp) in [
+            ("https://example.com", Some("login.example.com")),
+            ("https://evilexample.com", Some("example.com")),
+            ("https://example.com", Some("com")),
+            ("https://alice.github.io", Some("github.io")),
+            ("http://example.com", None),
+            ("https://127.0.0.1", None),
+            ("https://example.com", Some("")),
+        ] {
+            assert_eq!(ok(origin, rp), None, "{origin} {rp:?}");
+        }
+    }
+
+    #[test]
+    fn passkeys_register_sign_and_survive_reload() {
+        use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
+        use sha2::{Digest, Sha256};
+        let raw = |s: &str| crate::passkey::unb64(s).unwrap();
+
+        let mut v = vault();
+        let p = personal(&v);
+        let origin = "https://login.example.com";
+        let made = v
+            .create_passkey(&request(origin, "example.com", false), vec![7; 16], "me", PasskeyTarget::NewIn(&p), 2_000)
+            .unwrap();
+        let auth = raw(&made.authenticator_data);
+        assert_eq!(auth[..32], Sha256::digest(b"example.com")[..]);
+        assert_eq!(auth[32], 0b0100_1001);
+        let object: ciborium::Value = ciborium::from_reader(raw(&made.attestation_object).as_slice()).unwrap();
+        assert_eq!(object.as_map().unwrap()[2].1.as_bytes(), Some(&auth));
+
+        let v = Vault::unlock(&v.export().unwrap(), PW).unwrap();
+        let found = v.passkeys("example.com", &[]);
+        assert_eq!(found.len(), 1);
+        assert!(v.passkeys("example.com", &[vec![1]]).is_empty());
+        assert!(v.passkeys("other.com", &[]).is_empty());
+
+        let id = raw(&found[0].credential_id);
+        let used = v.use_passkey(&request(origin, "example.com", true), &found[0].item, &id, 3_000).unwrap();
+        let (auth, client) = (raw(&used.authenticator_data), raw(&used.client_data));
+        assert_eq!(auth[32], 0b0000_1101);
+        assert_eq!(auth[33..37], [0; 4]);
+        let key = VerifyingKey::from_sec1_bytes(&raw(&made.public_key)[26..]).unwrap();
+        let sig = Signature::from_der(&raw(&used.signature)).unwrap();
+        key.verify(&[auth.as_slice(), &Sha256::digest(&client)].concat(), &sig).unwrap();
+        assert!(String::from_utf8(client).unwrap().contains(r#""origin":"https://login.example.com""#));
+
+        let evil = request("https://evil.test", "example.com", true);
+        assert!(v.use_passkey(&evil, &found[0].item, &id, 3_000).is_err());
+        assert!(v.use_passkey(&request("https://evil.test", "evil.test", true), &found[0].item, &id, 3_000).is_err());
+    }
+
+    #[test]
+    fn a_removed_passkey_is_gone_and_a_trashed_one_unusable() {
+        let mut v = vault();
+        let p = personal(&v);
+        let id = v.create_item(&p, &login("Ex", "me", "pw", "https://example.com"), 2_000).unwrap();
+        let req = request("https://example.com", "example.com", false);
+        for _ in 0..2 {
+            v.create_passkey(&req, vec![1], "me", PasskeyTarget::Item(&id), 2_001).unwrap();
+        }
+        let cred = crate::passkey::unb64(&v.passkeys("example.com", &[])[0].credential_id).unwrap();
+        v.remove_passkey(&id, &cred, 2_002).unwrap();
+        assert_eq!(v.item(&id).unwrap().passkey_list.len(), 1);
+        v.delete_item(&id, 2_003).unwrap();
+        assert!(v.passkeys("example.com", &[]).is_empty());
+    }
+
+    const EXPORT: &str = r#"{"encrypted":false,"folders":[{"id":"f1","name":"Work"}],"items":[
+      {"id":"1","folderId":"f1","type":1,"name":"GitHub","notes":"hi","favorite":false,"reprompt":0,
+       "fields":[{"name":"PIN","value":"1234","type":1,"linkedId":null}],
+       "passwordHistory":[{"password":"older","lastUsedDate":"2026-01-01T00:00:00.000Z"}],
+       "login":{"username":"octo","password":"pw","totp":"GEZDGNBVGY3TQOJQ",
+        "uris":[{"match":null,"uri":"https://github.com"},{"match":5,"uri":"https://never.test"}],
+        "fido2Credentials":[
+         {"credentialId":"00112233-4455-6677-8899-aabbccddeeff","keyType":"public-key","keyAlgorithm":"ECDSA",
+          "keyCurve":"P-256","keyValue":"KEY","rpId":"github.com","userHandle":"AQID","userName":"octo",
+          "counter":"9","rpName":"GitHub","userDisplayName":null,"discoverable":"true","creationDate":"2026-01-01T00:00:00.000Z"},
+         {"credentialId":"b64.AQI","keyType":"public-key","keyAlgorithm":"ECDSA","keyCurve":"P-256","keyValue":"bad","rpId":"x.test","counter":"0"}]}},
+      {"id":"2","folderId":null,"type":3,"name":"Visa","notes":null,"card":{"cardholderName":"Me","expMonth":"4","number":"4111","code":null}},
+      {"id":"3","folderId":null,"type":2,"name":"Note","notes":"text","secureNote":{"type":0}}]}"#;
+
+    #[test]
+    fn imports_a_bitwarden_export_once() {
+        use p256::pkcs8::EncodePrivateKey;
+        let key = p256::SecretKey::from_slice(&[7; 32]).unwrap().to_pkcs8_der().unwrap();
+        let text = EXPORT.replace("KEY", &crate::passkey::b64(key.as_bytes()));
+        let mut v = vault();
+        let r = v.import_bitwarden(&text, ImportTarget::Folders, 2_000).unwrap();
+        assert_eq!((r.added, r.duplicates, r.passkeys, r.skipped_passkeys, r.failed.len()), (3, 0, 1, 1, 0));
+        assert_eq!(
+            v.personas().iter().map(|p| (p.name.as_str(), p.item_count)).collect::<Vec<_>>(),
+            [("Personal", 2), ("Work", 1)]
+        );
+
+        let v2 = Vault::unlock(&v.export().unwrap(), PW).unwrap();
+        let hub = v2.item(&v2.items_for_url("https://github.com/login")[0].id).unwrap();
+        assert_eq!((hub.password.as_str(), hub.password_history[0].value.as_str()), ("pw", "older"));
+        assert_eq!(hub.notes, "hi\nPIN: 1234\nWebsite, not for autofill: https://never.test");
+        assert!(hub.summary.has_totp);
+        assert!(v2.items_for_url("https://never.test").is_empty());
+        let visa = v2.items(None, false).into_iter().find(|i| i.title == "Visa").unwrap();
+        assert_eq!(v2.item(&visa.id).unwrap().notes, "Cardholder name: Me\nExp month: 4\nNumber: 4111");
+
+        // An imported counter must keep rising past what the site has seen.
+        let pk = &v2.passkeys("github.com", &[])[0];
+        let req = request("https://github.com", "github.com", false);
+        let id = crate::passkey::unb64(&pk.credential_id).unwrap();
+        assert_eq!(id[..2], [0x00, 0x11]);
+        let auth = v2.use_passkey(&req, &pk.item, &id, 1_800_000_000_000).unwrap().authenticator_data;
+        assert_eq!(crate::passkey::unb64(&auth).unwrap()[33..37], 1_800_000_000u32.to_be_bytes());
+
+        let again = v.import_bitwarden(&text, ImportTarget::Folders, 3_000).unwrap();
+        assert_eq!((again.added, again.duplicates), (0, 3));
+        assert!(v.import_bitwarden(r#"{"encrypted":true}"#, ImportTarget::Folders, 3_000).is_err());
+        assert!(v.import_bitwarden("name,password", ImportTarget::Folders, 3_000).is_err());
+    }
+
+    #[test]
+    fn a_backup_restores_lost_items_even_across_password_changes() {
+        let mut v = vault();
+        let p = personal(&v);
+        let old = v.export().unwrap();
+        v.change_password(PW, "another long password", KdfParams::MINIMUM, 2_000).unwrap();
+        v.create_item(&p, &login("Later", "me", "pw", "https://example.com"), 2_001).unwrap();
+        let newer = v.export().unwrap();
+
+        let mut back = Vault::unlock(&old, PW).unwrap();
+        assert!(matches!(back.merge_backup(&newer, PW), Err(Error::WrongPassword)));
+        assert_eq!(back.merge_backup(&newer, "another long password").unwrap(), 2);
+        assert_eq!(back.items(None, false).len(), 1);
+        let reloaded = Vault::unlock(&back.export().unwrap(), PW).unwrap();
+        assert_eq!(reloaded.items(None, false).len(), 1);
+        assert_eq!(back.merge_backup(&newer, "another long password").unwrap(), 0);
+        assert!(back.merge_backup(&vault().export().unwrap(), PW).is_err());
+        assert!(back.verify_password(PW).is_ok() && back.verify_password("nope").is_err());
     }
 }

@@ -14,6 +14,7 @@ pub enum Error {
     Encoding,
     UnknownPersona,
     UnknownItem,
+    UnknownPasskey,
     InvalidInput(&'static str),
     UnsupportedFormat(u32),
 }
@@ -33,6 +34,7 @@ impl fmt::Display for Error {
             Error::Encoding => f.write_str("malformed encoded data"),
             Error::UnknownPersona => f.write_str("unknown persona"),
             Error::UnknownItem => f.write_str("unknown item"),
+            Error::UnknownPasskey => f.write_str("no passkey for this site"),
             Error::InvalidInput(why) => write!(f, "invalid input: {why}"),
             Error::UnsupportedFormat(v) => write!(f, "unsupported vault format version {v}"),
         }
