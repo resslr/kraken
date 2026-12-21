@@ -27,7 +27,7 @@ export interface ItemInput {
   urls?: string[];
 }
 
-export interface Status { hasVault: boolean; unlocked: boolean; fingerprint?: string; commits?: number }
+export interface Status { hasVault: boolean; unlocked: boolean; fingerprint?: string; commits?: number; rejected?: number }
 
 export interface Rules { length: number; lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean }
 
@@ -36,6 +36,7 @@ export type Request =
   | { type: "create"; password: string }
   | { type: "unlock"; password: string }
   | { type: "lock" }
+  | { type: "touch" }
   | { type: "personas" }
   | { type: "items"; persona?: string; includeDeleted?: boolean }
   | { type: "itemsForUrl"; url: string }

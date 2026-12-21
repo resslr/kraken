@@ -6,6 +6,24 @@ const app = document.getElementById("app")!;
 interface View { persona: string | null; item: string | "new" | null; query: string; trash: boolean }
 const view: View = { persona: null, item: null, query: "", trash: false };
 let pivotFor: string | null = null;
+let dirty = false;
+let lastTouch = 0;
+
+function discardOk(): boolean {
+  return !dirty || confirm("Discard unsaved changes to this item?");
+}
+
+// Typing counts as activity, so auto-lock cannot discard an edit in progress.
+function keepAlive(): void {
+  if (Date.now() - lastTouch < 30_000) return;
+  lastTouch = Date.now();
+  void send({ type: "touch" }).catch(() => undefined);
+}
+
+function showLocked(): void {
+  dirty = false;
+  void render().catch((e) => mount(app, h("p", { class: "error" }, errorText(e))));
+}
 
 async function render(): Promise<void> {
   const status = await send<Status>({ type: "status" });
@@ -96,7 +114,12 @@ function renderUnlock(): void {
 
 function paintMain({ status, personas, items, detail: current }: MainData): void {
   if (view.persona && !personas.some((p) => p.id === view.persona)) view.persona = null;
-  const go = (patch: Partial<View>) => { Object.assign(view, patch); void render(); };
+  const go = (patch: Partial<View>) => {
+    if (!discardOk()) return;
+    dirty = false;
+    Object.assign(view, patch);
+    void render().catch((e) => mount(app, h("p", { class: "error" }, errorText(e))));
+  };
 
   const newPersona = h("input", { class: "rail-input", placeholder: "New persona", maxlength: "100", "aria-label": "New persona name" });
   const personaForm = h("form", { class: "rail-add" }, icon("plus"), newPersona);
@@ -114,6 +137,7 @@ function paintMain({ status, personas, items, detail: current }: MainData): void
         h("span", { class: "label" }, "Identity"),
         h("code", { title: status.fingerprint ?? "" }, (status.fingerprint ?? "").slice(0, 16).replace(/(.{4})(?=.)/g, "$1 ")),
         h("span", {}, `${status.commits ?? 0} signed commits`),
+        status.rejected ? h("span", { class: "error" }, `${status.rejected} unreadable commit${status.rejected === 1 ? "" : "s"} kept aside`) : null,
       )));
   extra.open = !matchMedia("(max-width: 900px)").matches;
 
@@ -152,7 +176,12 @@ function paintMain({ status, personas, items, detail: current }: MainData): void
     h("div", { class: "toolbar" },
       h("div", { class: "search" }, icon("search"), search),
       view.trash ? null : h("button", { class: "btn primary", onclick: () => go({ item: "new" }) }, icon("plus"), "New item"),
-      h("button", { class: "btn", onclick: async () => { await send({ type: "lock" }); await render(); } }, icon("lock"), "Lock"),
+      h("button", { class: "btn", onclick: async () => {
+        if (!discardOk()) return;
+        dirty = false;
+        await send({ type: "lock" });
+        await render();
+      } }, icon("lock"), "Lock"),
     ),
     listEl,
   );
@@ -229,6 +258,7 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
   const rules: Rules = { length: 24, lowercase: true, uppercase: true, digits: true, symbols: true };
   const generate = tool("regen", "Generate password", async () => {
     password.value = await send<string>({ type: "generate", rules });
+    dirty = true;
     password.type = "text";
     reveal.setAttribute("aria-pressed", "true");
   });
@@ -253,26 +283,43 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
     urls: urls.value.split("\n"),
   });
 
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  dirty = false;
+  form.addEventListener("input", () => { dirty = true; keepAlive(); });
+
+  const save = item?.deleted ? null : h("button", { class: "btn primary", type: "submit" }, item ? "Save" : "Create");
+  const busy = async (action: () => Promise<void>) => {
+    const buttons = [...form.querySelectorAll<HTMLButtonElement>(".actions button")];
+    if (buttons.some((b) => b.disabled)) return;
+    buttons.forEach((b) => { b.disabled = true; });
+    error.textContent = "";
     try {
-      const id = await send<string>({ type: "saveItem", id: item?.id, persona: item ? personaId : persona.value, input: input() });
-      go({ item: id });
+      await action();
     } catch (err) {
       error.textContent = errorText(err);
+      buttons.forEach((b) => { b.disabled = false; });
     }
+  };
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void busy(async () => {
+      const id = await send<string>({ type: "saveItem", id: item?.id, persona: item ? personaId : persona.value, input: input() });
+      dirty = false;
+      go({ item: id });
+    });
   });
 
   form.append(h("div", { class: "editor-foot" }, error, h("div", { class: "actions" },
-    item?.deleted ? null : h("button", { class: "btn primary", type: "submit" }, item ? "Save" : "Create"),
-    item && !item.deleted ? h("button", { type: "button", class: "btn quiet", onclick: async () => {
+    save,
+    item && !item.deleted ? h("button", { type: "button", class: "btn quiet", onclick: () => busy(async () => {
       await send({ type: "deleteItem", id: item.id });
+      dirty = false;
       go({ item: null });
-    } }, icon("trash"), "Move to trash") : null,
-    item?.deleted ? h("button", { type: "button", class: "btn primary", onclick: async () => {
+    }) }, icon("trash"), "Move to trash") : null,
+    item?.deleted ? h("button", { type: "button", class: "btn primary", onclick: () => busy(async () => {
       await send({ type: "restoreItem", id: item.id });
       go({ trash: false });
-    } }, "Restore") : null,
+    }) }, "Restore") : null,
   )));
 
   const wrap = h("div", { class: "editor-wrap" }, form);
@@ -292,3 +339,13 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
 }
 
 render().catch((e) => mount(app, h("p", { class: "error" }, errorText(e))));
+
+// Any lock (button, alarm, screen lock) clears decrypted content from this tab.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "session" && changes.accountKey && changes.accountKey.newValue === undefined) showLocked();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  void send<Status>({ type: "status" }).then((s) => { if (!s.unlocked && document.querySelector(".layout")) showLocked(); });
+});
+window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });

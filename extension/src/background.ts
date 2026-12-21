@@ -4,6 +4,9 @@ import type { ItemDetail, ItemSummary, PersonaView, Request, Response, Status } 
 const AUTOLOCK_MINUTES = 15;
 const ready = init({ module_or_path: chrome.runtime.getURL("wasm/kraken_wasm_bg.wasm") });
 let session: Session | null = null;
+// Bumped by every lock and unlock, so a resume that started before one is discarded.
+let epoch = 0;
+let resuming: Promise<Session | null> | null = null;
 
 function toB64(bytes: Uint8Array): string {
   let s = "";
@@ -31,6 +34,7 @@ function touch(): void {
 // The unlocked account key lives only in chrome.storage.session (memory-backed,
 // cleared on browser exit) so the vault survives service-worker restarts.
 async function remember(s: Session): Promise<void> {
+  epoch++;
   session?.free();
   session = s;
   await chrome.storage.session.set({ accountKey: toB64(s.accountKey()) });
@@ -40,18 +44,32 @@ async function remember(s: Session): Promise<void> {
 async function current(): Promise<Session | null> {
   await ready;
   if (session) return session;
+  resuming ??= resume().finally(() => { resuming = null; });
+  return resuming;
+}
+
+async function resume(): Promise<Session | null> {
+  const start = epoch;
   const { accountKey } = await chrome.storage.session.get("accountKey");
   const vault = await storedVault();
-  if (typeof accountKey !== "string" || !vault) return null;
+  if (typeof accountKey !== "string" || !vault || epoch !== start) return null;
+  let s: Session;
   try {
-    session = Session.resume(vault, fromB64(accountKey));
+    s = Session.resume(vault, fromB64(accountKey));
   } catch {
     await lock();
+    return null;
   }
-  return session;
+  if (epoch !== start) {
+    s.free();
+    return null;
+  }
+  session = s;
+  return s;
 }
 
 async function lock(): Promise<void> {
+  epoch++;
   session?.free();
   session = null;
   await chrome.storage.session.remove("accountKey");
@@ -78,7 +96,7 @@ async function handle(req: Request): Promise<unknown> {
     case "status": {
       const s = await current();
       const status: Status = { hasVault: (await storedVault()) !== null, unlocked: s !== null };
-      if (s) Object.assign(status, { fingerprint: s.fingerprint(), commits: s.commitCount() });
+      if (s) Object.assign(status, { fingerprint: s.fingerprint(), commits: s.commitCount(), rejected: s.rejectedCommits() });
       return status;
     }
     case "create": {
@@ -96,6 +114,9 @@ async function handle(req: Request): Promise<unknown> {
     }
     case "lock":
       return lock();
+    case "touch":
+      await unlocked();
+      return;
     case "personas":
       return JSON.parse((await unlocked()).personas()) as PersonaView[];
     case "items":
@@ -130,10 +151,18 @@ async function handle(req: Request): Promise<unknown> {
   }
 }
 
+// Requests run one at a time so no two can interleave across their awaits.
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 chrome.runtime.onMessage.addListener((msg: Request, sender, sendResponse: (r: Response) => void) => {
   // Only the extension's own pages may talk to the vault; content scripts and web pages may not.
   if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
-  handle(msg).then(
+  serial(() => handle(msg)).then(
     (data) => sendResponse({ ok: true, data }),
     (e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }),
   );

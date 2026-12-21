@@ -104,3 +104,7 @@ function paintUnlocked({ matches, all }: PopupData): void {
 }
 
 render().catch((e) => mount(app, header(false), h("p", { class: "error body" }, errorText(e))));
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "session" && changes.accountKey && changes.accountKey.newValue === undefined) renderLocked();
+});
