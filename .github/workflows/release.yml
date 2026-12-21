@@ -11,7 +11,7 @@ jobs:
   checks:
     uses: ./.github/workflows/ci.yml
 
-  draft:
+  package:
     needs: checks
     runs-on: ubuntu-latest
     permissions:
@@ -52,4 +52,8 @@ jobs:
       # checkout leaves a plain ref, so fetch the annotated tag that holds the notes.
       - run: |
           git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
-          gh release create "$TAG" release/* --draft --prerelease --verify-tag --title "Kraken $TAG" --notes-from-tag
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* --draft --prerelease --verify-tag --title "Kraken $TAG" --notes-from-tag
+          fi
