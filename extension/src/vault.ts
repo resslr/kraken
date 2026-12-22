@@ -351,6 +351,13 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
     urls: urls.value.split("\n"),
   });
 
+  // Saves only what was edited here, so a field changed elsewhere since keeps its newer value.
+  const loaded = item && input();
+  const edited = (): ItemInput => {
+    const now = input();
+    return loaded ? Object.fromEntries(Object.entries(now).filter(([k, v]) => String(v) !== String(loaded[k as keyof ItemInput]))) : now;
+  };
+
   dirty = false;
   form.addEventListener("input", () => { dirty = true; keepAlive(); });
 
@@ -371,7 +378,7 @@ function editor(personas: PersonaView[], personaId: string, item: ItemDetail | n
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     void busy(async () => {
-      const id = await send<string>({ type: "saveItem", id: item?.id, persona: item ? personaId : persona.value, input: input() });
+      const id = await send<string>({ type: "saveItem", id: item?.id, persona: item ? personaId : persona.value, input: edited() });
       dirty = false;
       go({ item: id });
     });
