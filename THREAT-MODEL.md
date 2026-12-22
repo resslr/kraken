@@ -139,6 +139,7 @@ Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` mod
   - I32 A login is released only against a random single-use grant made by the popup or the shortcut, for the same tab, within 10 seconds, and only if the item matches `sender.url`. Enforced: `extension/src/background.ts` `newGrant`, `handlePage` case `"takeFill"`.
   - I33 A captured login stays in worker memory, is offered only in its own tab and on the same site, and is dropped on lock. Enforced: `extension/src/background.ts` `handlePage`, `forget`, `lock`; `crates/kraken-core/src/vault.rs` `same_site`.
   - I34 The save prompt acts only on trusted events, sits in a closed shadow root, and never contains the password. Enforced: `extension/src/content.ts` `banner`.
+  - I42 A login is captured only if its password is what trusted input events entered, and each trusted click or key press allows at most one capture and one passkey window. Enforced: `extension/src/content.ts` `entered`, `gesture`.
   - I35 Content scripts cannot read `chrome.storage.local` or `chrome.storage.session`. Enforced: `extension/src/background.ts` `setAccessLevel`; Chrome's default for session storage.
 - sinks: page input values, `Session.createItem`, `Session.updateItem`
 

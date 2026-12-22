@@ -34,6 +34,18 @@
     return before.findLast(looksLikeUser) ?? before.at(-1);
   }
 
+  // Page scripts can fill in and submit forms too. Without these two checks a page could
+  // guess logins and learn from the save prompt which ones Kraken holds: a password counts
+  // only as the user entered it, and each click or key press allows one request of a kind.
+  const entered = new WeakMap<HTMLInputElement, string>();
+  const gesture = { login: false, passkey: false };
+  for (const type of ["pointerdown", "keydown", "click"]) {
+    window.addEventListener(type, (e) => { if (e.isTrusted) gesture.login = gesture.passkey = true; }, true);
+  }
+  window.addEventListener("input", (e) => {
+    if (e.isTrusted && e.target instanceof HTMLInputElement) entered.set(e.target, e.target.value);
+  }, true);
+
   // Sites that ask for the username first show the password on a later step.
   let lastUsername = "";
   document.addEventListener("change", (e) => {
@@ -51,7 +63,8 @@
   let submitted: HTMLInputElement | null = null;
   function capture(scope: ParentNode): void {
     const password = chosen(passwords(scope));
-    if (!password) return;
+    if (!password || !gesture.login || entered.get(password) !== password.value) return;
+    gesture.login = false;
     submitted = password;
     void ask({ type: "captured", username: usernameFor(password)?.value || lastUsername, password: password.value })
       .catch(() => undefined);
@@ -121,13 +134,19 @@
     const request = (e.data as { krakenPasskey?: PasskeyAsk } | null)?.krakenPasskey;
     const port = e.ports[0];
     if (e.source !== window || !request || !port) return;
-    if (!navigator.userActivation.isActive) return port.postMessage({ native: true });
+    if (!navigator.userActivation.isActive || !gesture.passkey) return port.postMessage({ native: true });
+    gesture.passkey = false;
     port.onmessage = () => cancel();
     const cancel = () => void ask({ type: "passkeyCancel" }).catch(() => undefined);
     window.addEventListener("pagehide", cancel);
     ask<PasskeyReply>({ type: "passkey", ask: request })
       .catch((): PasskeyReply => ({ native: true }))
-      .then((reply) => { window.removeEventListener("pagehide", cancel); port.postMessage(reply); });
+      .then((reply) => {
+        // Handed back to the browser, so the page may still ask for something else.
+        if ("native" in reply) gesture.passkey = true;
+        window.removeEventListener("pagehide", cancel);
+        port.postMessage(reply);
+      });
   });
 
   const STYLE = `
