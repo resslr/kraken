@@ -52,8 +52,13 @@ impl Session {
         Ok(Session { vault: Vault::unlock(vault, password).map_err(err)? })
     }
 
-    pub fn resume(vault: &[u8], account_key: &[u8]) -> Result<Session, JsError> {
-        Ok(Session { vault: Vault::unlock_with_account_key(vault, account_key).map_err(err)? })
+    pub fn resume(vault: &[u8], account_key: &[u8], verified: Option<Vec<u8>>) -> Result<Session, JsError> {
+        Ok(Session { vault: Vault::resume(vault, account_key, verified.as_deref()).map_err(err)? })
+    }
+
+    #[wasm_bindgen(js_name = verifiedFile)]
+    pub fn verified_file(&self) -> Option<Vec<u8>> {
+        self.vault.verified_file().map(Vec::from)
     }
 
     #[wasm_bindgen(js_name = accountKey)]

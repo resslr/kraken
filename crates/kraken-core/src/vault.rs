@@ -4,9 +4,10 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::crypto::{
     Key32, aead,
     kdf::{self, KdfParams},
+    sha256,
 };
 use crate::identity::{Identity, IdentitySeeds, PublicIdentity};
-use crate::log::{COMMIT_VERSION, CommitBody, CommitId, Envelope, Log, Scope, SignedCommit};
+use crate::log::{COMMIT_VERSION, Check, CommitBody, CommitId, Envelope, Log, Scope, SignedCommit};
 use crate::model::{AccountOp, Change, Field, Id, Item, PersonaOp, State};
 use crate::passkey::{Assertion, Passkey, Registration};
 use crate::serde_util::{from_cbor, to_cbor, to_secret_cbor};
@@ -157,6 +158,8 @@ pub struct Vault {
     state: State,
     // Commits that failed to load, written back unchanged on export.
     quarantine: Vec<SignedCommit>,
+    // Digest of the file this was loaded from, if every signature in it verified.
+    verified_file: Option<[u8; 32]>,
 }
 
 impl Drop for ItemDetail {
@@ -167,6 +170,10 @@ impl Drop for ItemDetail {
         self.password_history.iter_mut().for_each(|c| c.value.zeroize());
         self.field_history.iter_mut().for_each(|c| c.value.zeroize());
     }
+}
+
+fn file_digest(bytes: &[u8]) -> [u8; 32] {
+    sha256(&[b"kraken/v1/vault-file", bytes])
 }
 
 fn envelope_aad(scope: &Scope) -> Result<Vec<u8>> {
@@ -208,6 +215,7 @@ impl Vault {
             log: Log::default(),
             state: State::default(),
             quarantine: Vec::new(),
+            verified_file: None,
         };
         vault.create_persona("Personal", now_ms)?;
         Ok(vault)
@@ -219,11 +227,24 @@ impl Vault {
         let master = kdf::derive(password, &salt, file.kdf)?;
         let key = aead::open(&master.encryption, AAD_ACCOUNT_KEY, &file.wrapped_account_key)
             .map_err(|_| Error::WrongPassword)?;
-        Self::finish(file, Zeroizing::new(key))
+        Self::finish(file, Zeroizing::new(key), file_digest(bytes), Check::Full)
     }
 
     pub fn unlock_with_account_key(bytes: &[u8], account_key: &[u8]) -> Result<Self> {
-        Self::finish(Self::parse(bytes)?, Zeroizing::new(account_key.to_vec()))
+        Self::resume(bytes, account_key, None)
+    }
+
+    /// Reopens a file. `verified` is a `verified_file` digest from an earlier load, kept
+    /// where only holders of the account key can write. If it matches these exact bytes,
+    /// their signatures are not checked again; every other rule still applies.
+    pub fn resume(bytes: &[u8], account_key: &[u8], verified: Option<&[u8]>) -> Result<Self> {
+        let digest = file_digest(bytes);
+        let check = if verified == Some(digest.as_slice()) { Check::SkipSignatures } else { Check::Full };
+        Self::finish(Self::parse(bytes)?, Zeroizing::new(account_key.to_vec()), digest, check)
+    }
+
+    pub fn verified_file(&self) -> Option<[u8; 32]> {
+        self.verified_file
     }
 
     fn parse(bytes: &[u8]) -> Result<VaultFile> {
@@ -237,7 +258,7 @@ impl Vault {
         Ok(file)
     }
 
-    fn finish(file: VaultFile, key: Zeroizing<Vec<u8>>) -> Result<Self> {
+    fn finish(file: VaultFile, key: Zeroizing<Vec<u8>>, digest: [u8; 32], check: Check) -> Result<Self> {
         let account_key = Key32::new(key.as_slice().try_into().map_err(|_| Error::Crypto)?);
         let seed_bytes = Zeroizing::new(aead::open(&account_key, AAD_IDENTITY, &file.wrapped_identity)?);
         let identity = Identity::from_seeds(from_cbor(&seed_bytes)?)?;
@@ -269,13 +290,15 @@ impl Vault {
             log: Log::default(),
             state: State::default(),
             quarantine: Vec::new(),
+            verified_file: None,
         };
-        vault.load(file.commits);
+        vault.load(file.commits, check);
+        vault.verified_file = vault.quarantine.is_empty().then_some(digest);
         Ok(vault)
     }
 
     // Unlike merge, sets bad commits aside so one corrupt commit cannot lock the owner out.
-    fn load(&mut self, commits: Vec<SignedCommit>) {
+    fn load(&mut self, commits: Vec<SignedCommit>, check: Check) {
         let authors = [self.identity.public.clone()];
         let mut parsed = Vec::with_capacity(commits.len());
         for c in commits {
@@ -286,7 +309,7 @@ impl Vault {
         }
         parsed.sort_by_key(|(lamport, c)| (*lamport, c.id()));
         for (_, c) in parsed {
-            if self.log.insert(c.clone(), &authors).is_err() {
+            if self.log.insert_with(c.clone(), &authors, check).is_err() {
                 self.quarantine.push(c);
             }
         }
@@ -1192,6 +1215,27 @@ mod tests {
 
         let again = Vault::unlock(&u.export().unwrap(), PW).unwrap();
         assert_eq!(again.rejected_commits(), 1);
+    }
+
+    #[test]
+    fn a_verified_file_resumes_without_signature_checks_only_if_unchanged() {
+        let mut v = vault();
+        let p = personal(&v);
+        v.create_item(&p, &login("A", "u", "p1", "a.test"), 2_000).unwrap();
+        let good = v.export().unwrap();
+        let key = v.account_key().to_vec();
+        let digest = Vault::unlock(&good, PW).unwrap().verified_file().unwrap();
+        let r = Vault::resume(&good, &key, Some(&digest)).unwrap();
+        assert_eq!((r.items(None, false).len(), r.verified_file()), (1, Some(digest)));
+
+        // Only the signature is damaged, so nothing but the signature check can notice.
+        let mut file = Vault::parse(&good).unwrap();
+        file.commits.last_mut().unwrap().signature.ed25519[0] ^= 1;
+        let bad = to_cbor(&file).unwrap();
+        for verified in [None, Some(digest.as_slice()), Some(&[][..])] {
+            let r = Vault::resume(&bad, &key, verified).unwrap();
+            assert_eq!((r.rejected_commits(), r.verified_file()), (1, None));
+        }
     }
 
     #[test]

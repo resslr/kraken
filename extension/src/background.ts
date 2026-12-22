@@ -42,12 +42,18 @@ function touch(): void {
 }
 
 // The unlocked account key lives only in chrome.storage.session (memory-backed,
-// cleared on browser exit) so the vault survives service-worker restarts.
+// cleared on browser exit) so the vault survives service-worker restarts. Beside it is
+// the digest of the last fully verified file, which lets a restart skip its signatures.
+function sessionKeys(s: Session): { accountKey: string; verified: string } {
+  const verified = s.verifiedFile();
+  return { accountKey: toB64(s.accountKey()), verified: verified ? toB64(verified) : "" };
+}
+
 async function remember(s: Session): Promise<void> {
   epoch++;
   session?.free();
   session = s;
-  await chrome.storage.session.set({ accountKey: toB64(s.accountKey()) });
+  await chrome.storage.session.set(sessionKeys(s));
   touch();
 }
 
@@ -60,12 +66,13 @@ async function current(): Promise<Session | null> {
 
 async function resume(): Promise<Session | null> {
   const start = epoch;
-  const { accountKey } = await chrome.storage.session.get("accountKey");
+  const { accountKey, verified } = await chrome.storage.session.get(["accountKey", "verified"]);
+  if (typeof accountKey !== "string") return null;
   const vault = await storedVault();
-  if (typeof accountKey !== "string" || !vault || epoch !== start) return null;
+  if (!vault || epoch !== start) return null;
   let s: Session;
   try {
-    s = Session.resume(vault, fromB64(accountKey));
+    s = Session.resume(vault, fromB64(accountKey), typeof verified === "string" ? fromB64(verified) : undefined);
   } catch {
     await lock();
     return null;
@@ -75,7 +82,9 @@ async function resume(): Promise<Session | null> {
     return null;
   }
   session = s;
-  return s;
+  // Issued before any later lock can run, so it cannot bring the key back.
+  if (sessionKeys(s).verified !== verified) await chrome.storage.session.set(sessionKeys(s));
+  return session;
 }
 
 async function lock(): Promise<void> {
@@ -84,7 +93,7 @@ async function lock(): Promise<void> {
   grant = null;
   session?.free();
   session = null;
-  await chrome.storage.session.remove("accountKey");
+  await chrome.storage.session.remove(["accountKey", "verified"]);
   await chrome.alarms.clear("autolock");
 }
 
@@ -163,7 +172,7 @@ async function handle(req: Request): Promise<unknown> {
     case "changePassword": {
       // The account key is replaced, so the stored session key must follow it.
       const s = await mutate((s, now) => { s.changePassword(req.current, req.next, now); return s; });
-      await chrome.storage.session.set({ accountKey: toB64(s.accountKey()) });
+      await chrome.storage.session.set(sessionKeys(s));
       return;
     }
     case "grantFill":

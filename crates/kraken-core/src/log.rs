@@ -58,20 +58,29 @@ impl SignedCommit {
         Ok(Self { body, signature })
     }
 
-    pub fn verify(&self, authors: &[PublicIdentity]) -> Result<CommitBody> {
+    fn verify(&self, authors: &[PublicIdentity], check: Check) -> Result<CommitBody> {
         let body: CommitBody = from_cbor(&self.body)?;
         if body.version != COMMIT_VERSION {
             return Err(Error::InvalidCommit("unsupported version"));
         }
         let author =
             authors.iter().find(|a| a.fingerprint().is_ok_and(|f| f == body.author)).ok_or(Error::UnknownAuthor)?;
-        author.sig.verify(SIG_CONTEXT, &self.body, &self.signature)?;
+        if check == Check::Full {
+            author.sig.verify(SIG_CONTEXT, &self.body, &self.signature)?;
+        }
         Ok(body)
     }
 }
 
 pub(crate) fn parent_ids(body: &CommitBody) -> Result<Vec<CommitId>> {
     body.parents.iter().map(|p| p.as_slice().try_into().map_err(|_| Error::InvalidCommit("bad parent id"))).collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Check {
+    Full,
+    // Only for bytes whose signatures were all verified before; see `Vault::resume`.
+    SkipSignatures,
 }
 
 #[derive(Default, Clone)]
@@ -118,11 +127,20 @@ impl Log {
 
     // Returns Ok(false) for a commit already present.
     pub fn insert(&mut self, commit: SignedCommit, authors: &[PublicIdentity]) -> Result<bool> {
+        self.insert_with(commit, authors, Check::Full)
+    }
+
+    pub(crate) fn insert_with(
+        &mut self,
+        commit: SignedCommit,
+        authors: &[PublicIdentity],
+        check: Check,
+    ) -> Result<bool> {
         let id = commit.id();
         if self.commits.contains_key(&id) {
             return Ok(false);
         }
-        let body = commit.verify(authors)?;
+        let body = commit.verify(authors, check)?;
         let parents = parent_ids(&body)?;
         if parents.is_empty() && !self.commits.is_empty() {
             return Err(Error::InvalidCommit("second root commit"));

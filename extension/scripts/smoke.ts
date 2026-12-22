@@ -30,6 +30,7 @@ assert.throws(() => Session.unlock(bytes, "wrong password here"), /wrong master 
 
 const r = Session.resume(bytes, s.accountKey());
 assert.equal(r.fingerprint(), s.fingerprint());
+assert.equal(Session.resume(bytes, s.accountKey(), r.verifiedFile()).commitCount(), s.commitCount());
 
 const g = generatePassword(32, true, true, true, false);
 assert.match(g, /^[A-Za-z0-9]{32}$/);
