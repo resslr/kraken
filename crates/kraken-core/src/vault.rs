@@ -717,8 +717,17 @@ impl Vault {
                     continue;
                 }
             }
-            if self.holds(&entry) {
+            if let Some((held, persona)) = self.held(&entry).map(|i| (i.id.clone(), i.persona.clone())) {
                 report.duplicates += 1;
+                report.skipped_passkeys += entry.skipped_passkeys;
+                // The login is here, but the export may hold passkeys added to it since.
+                let missing: Vec<_> =
+                    entry.passkeys.into_iter().filter(|p| !self.has_passkey(&p.credential_id)).collect();
+                if !missing.is_empty() {
+                    report.passkeys += missing.len();
+                    let add = missing.into_iter().map(|passkey| PersonaOp::AddPasskey { item: held.clone(), passkey });
+                    changes.entry(persona).or_default().extend(add);
+                }
                 continue;
             }
             // Written after the current password with the same stamp, so they land in its history.
@@ -754,8 +763,8 @@ impl Vault {
     }
 
     // Lets the same export be imported twice without doubling every login.
-    fn holds(&self, entry: &import::Imported) -> bool {
-        self.state.items.values().filter(|i| !i.deleted).any(|i| {
+    fn held(&self, entry: &import::Imported) -> Option<&Item> {
+        self.state.items.values().filter(|i| !i.deleted).find(|i| {
             entry.input.fields().iter().all(|(f, v)| i.get(*f) == v.as_deref().unwrap_or_default())
                 && i.urls.value.iter().map(String::as_str).eq(entry
                     .input
@@ -765,6 +774,11 @@ impl Vault {
                     .map(|u| u.trim())
                     .filter(|u| !u.is_empty()))
         })
+    }
+
+    fn has_passkey(&self, credential_id: &[u8]) -> bool {
+        let mut items = self.state.items.values().filter(|i| !i.deleted);
+        items.any(|i| i.passkeys.iter().any(|p| p.credential_id == credential_id))
     }
 
     /// Compares a login typed on a page with the ones saved for that page.
@@ -1381,6 +1395,11 @@ mod tests {
         assert!(v.passkeys("example.com", &[]).is_empty());
     }
 
+    fn github_passkey(v: &Vault) -> (Id, Vec<u8>) {
+        let p = v.passkeys("github.com", &[]).remove(0);
+        (p.item, crate::passkey::unb64(&p.credential_id).unwrap())
+    }
+
     const EXPORT: &str = r#"{"encrypted":false,"folders":[{"id":"f1","name":"Work"}],"items":[
       {"id":"1","folderId":"f1","type":1,"name":"GitHub","notes":"hi","favorite":false,"reprompt":0,
        "fields":[{"name":"PIN","value":"1234","type":1,"linkedId":null}],
@@ -1427,6 +1446,13 @@ mod tests {
 
         let again = v.import_bitwarden(&text, ImportTarget::Folders, 3_000).unwrap();
         assert_eq!((again.added, again.duplicates), (0, 3));
+
+        // A passkey added in Bitwarden after the first import still comes across.
+        let (item, credential) = github_passkey(&v);
+        v.remove_passkey(&item, &credential, 3_001).unwrap();
+        let late = v.import_bitwarden(&text, ImportTarget::Folders, 3_002).unwrap();
+        assert_eq!((late.added, late.duplicates, late.passkeys, late.skipped_passkeys), (0, 3, 1, 1));
+        assert_eq!(v.passkeys("github.com", &[])[0].item, item);
         assert!(v.import_bitwarden(r#"{"encrypted":true}"#, ImportTarget::Folders, 3_000).is_err());
         assert!(v.import_bitwarden("name,password", ImportTarget::Folders, 3_000).is_err());
     }
