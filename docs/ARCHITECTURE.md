@@ -37,7 +37,7 @@ Rotation covers confidentiality only. The identity's signing keys aren't rotated
 
 A device still on the old password keeps working. Its edits merge, because the newer device holds every older key, but it can't read changes made after the rotation until it unlocks a copy that has the new password.
 The server-auth key is derived separately so a sync server could authenticate the user without being able to decrypt anything.
-KDF parameters read from a vault file are bounded (m 19–1024 MiB, t 2–32, p 1–16), so a tampered header cannot force a weak derivation or exhaust memory.
+KDF parameters read from a vault file are bounded (m 19–256 MiB, t 2–10, p 1–8), so a tampered header cannot force a weak derivation or exhaust memory.
 
 ### What is and isn't post-quantum
 
