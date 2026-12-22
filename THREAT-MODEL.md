@@ -80,7 +80,7 @@ Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` mod
   - I6 Extension pages run only bundled script and load only their own resources: `default-src 'self'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. Enforced: `extension/public/manifest.json` `content_security_policy`.
   - I30 A copied secret is blanked from the clipboard 30 seconds later, whether or not the page that copied it is still open. Enforced: `extension/src/api.ts` `copy`; `extension/src/background.ts` `clearClipboard`; `extension/src/offscreen.ts`.
   - I27 Requests run one at a time, and a session resumed after a service-worker restart is discarded if a lock or unlock happened while it was being read. Enforced: `extension/src/background.ts` `serial`, `epoch`, `resume`.
-  - I28 When `accountKey` leaves `chrome.storage.session`, every open vault page and popup replaces its decrypted content with the unlock screen. Enforced: `extension/src/vault.ts` and `extension/src/popup.ts` `chrome.storage.onChanged` listeners.
+  - I28 When `accountKey` leaves `chrome.storage.session`, every open vault page, popup and passkey window replaces its decrypted content with the unlock screen, and the passkey window forgets a typed master password. Enforced: `extension/src/vault.ts`, `extension/src/popup.ts` and `extension/src/passkey.ts` `chrome.storage.onChanged` listeners.
 - sinks: `chrome.storage.local.set`, `chrome.storage.session.set`, `Session.*` mutations, returning `ItemDetail` with secrets
 
 ### S2 Vault file, unlock and key derivation

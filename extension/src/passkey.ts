@@ -75,4 +75,12 @@ async function render(): Promise<void> {
     ...(p.personas.length > 1 ? [h("label", { class: "persona-pick" }, h("span", { class: "label" }, "Persona for a new login"), persona)] : []), ...check);
 }
 
-render().catch((e) => mount(app, bar(), h("p", { class: "error body" }, errorText(e))));
+const show = () => void render().catch((e) => mount(app, bar(), h("p", { class: "error body" }, errorText(e))));
+show();
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "session" || !changes.accountKey || changes.accountKey.newValue !== undefined) return;
+  password = "";
+  mount(app, bar());
+  show();
+});
