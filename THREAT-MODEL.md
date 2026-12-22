@@ -72,7 +72,7 @@ Does not ship: `extension/scripts/**` (build and smoke test), `#[cfg(test)]` mod
 - reached by: P1 and P2 through `content.js` (`PageRequest` only), P6 through the popup and vault page
 - input: `Request` objects (`type`, passwords, ids, persona names, item fields, generator rules), sender metadata
 - invariants:
-  - I1 `handle` serves only senders whose `sender.id` is Kraken's runtime id and whose `sender.url` starts with Kraken's extension origin. Kraken's content script in the top frame of an http(s) tab reaches `handlePage` only. Enforced: `extension/src/background.ts` `chrome.runtime.onMessage.addListener` callback.
+  - I1 `handle` serves only senders whose `sender.id` is Kraken's runtime id and whose `sender.url` starts with Kraken's extension origin. Kraken's content script in the top frame of an http(s) tab reaches `handlePage` only, and only if `sender.origin` is the origin of `sender.url`, which refuses sandboxed documents. Enforced: `extension/src/background.ts` `isSite`, `chrome.runtime.onMessage.addListener` callback.
   - I2 `chrome.storage.local` holds only the output of `Session.export()` under `vault`. Enforced: `extension/src/background.ts` `persist`.
   - I3 The account key is stored only in `chrome.storage.session` and is removed, with the in-memory session freed, on lock. Enforced: `extension/src/background.ts` `remember`, `lock`.
   - I4 Every vault-reading or mutating request from an extension page, and every fill or save, resets the 15-minute alarm, and the alarm or an idle state of `locked` calls `lock`. Enforced: `extension/src/background.ts` `unlocked`, `touch`, `chrome.alarms.onAlarm` and `chrome.idle.onStateChanged` listeners.

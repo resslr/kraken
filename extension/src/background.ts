@@ -347,6 +347,12 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
+// A sandboxed document keeps its site's URL but has an opaque origin, reported as "null".
+// Sites sandbox content they do not trust, so it must not act as the site.
+function isSite(url: string, origin?: string): boolean {
+  return /^https?:/.test(url) && origin === new URL(url).origin;
+}
+
 chrome.runtime.onMessage.addListener((msg: Request | PageRequest, sender, sendResponse: (r: Response) => void) => {
   const { url, tab } = sender;
   if (sender.id !== chrome.runtime.id || !url) return false;
@@ -354,7 +360,7 @@ chrome.runtime.onMessage.addListener((msg: Request | PageRequest, sender, sendRe
   let start = serial;
   // The full API is for the extension's own pages; a web page's top frame gets handlePage only.
   if (url.startsWith(chrome.runtime.getURL(""))) run = () => handle(msg as Request);
-  else if (/^https?:/.test(url) && tab?.id !== undefined && sender.frameId === 0) {
+  else if (isSite(url, sender.origin) && tab?.id !== undefined && sender.frameId === 0) {
     const tabId = tab.id;
     run = () => handlePage(msg as PageRequest, url, tabId);
     // Waits for the user, so it must not hold up the queue.
