@@ -1,4 +1,5 @@
 import { copyTool, errorText, h, icon, mount, send, tool } from "./api.js";
+import { fromB64 } from "./bytes.js";
 import { liveCode, scan } from "./codes.js";
 import type { FillResult, ItemDetail, ItemSummary, Status, TotpCode } from "./messages.js";
 
@@ -96,8 +97,7 @@ function row(item: ItemSummary, data: PopupData, tabId?: number): HTMLElement {
 // Allowed only because opening this popup granted activeTab for the page behind it.
 async function scanPage(): Promise<string> {
   const shot = await chrome.tabs.captureVisibleTab({ format: "png" });
-  const bytes = Uint8Array.from(atob(shot.slice(shot.indexOf(",") + 1)), (c) => c.charCodeAt(0));
-  return (await scan(new Blob([bytes], { type: "image/png" }))).uri;
+  return (await scan(new Blob([fromB64(shot.slice(shot.indexOf(",") + 1))], { type: "image/png" }))).uri;
 }
 
 async function openItem(id: string, data: PopupData): Promise<void> {

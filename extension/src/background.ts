@@ -1,3 +1,4 @@
+import { fromB64, toB64 } from "./bytes.js";
 import * as ceremonies from "./ceremonies.js";
 import init, { Session, generatePassword, relyingParty, sameSite } from "./wasm/kraken_wasm.js";
 import type { FillReply, FillResult, ImportReport, ItemDetail, ItemSummary, Offer, PageRequest, PasskeyAsk, PasskeyPrompt, PasskeyReply, PasskeyView, PersonaView, Request, Response, Status, TotpCode } from "./messages.js";
@@ -19,20 +20,18 @@ let grant: { nonce: string; tabId: number; id: string | null; expires: number } 
 // Firefox has no such switch, so there they can read the encrypted file.
 void chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
 
-function toB64(bytes: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-function fromB64(s: string): Uint8Array {
-  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function vaultText(): Promise<string | null> {
+  const { vault } = await chrome.storage.local.get("vault");
+  return typeof vault === "string" ? vault : null;
 }
 
 async function storedVault(): Promise<Uint8Array | null> {
-  const { vault } = await chrome.storage.local.get("vault");
-  return typeof vault === "string" ? fromB64(vault) : null;
+  const text = await vaultText();
+  return text === null ? null : fromB64(text);
 }
+
+// Decoding a large vault is slow, so do not do it only to learn that there is one.
+const hasVault = async () => (await vaultText()) !== null;
 
 async function persist(s: Session): Promise<void> {
   await chrome.storage.local.set({ vault: toB64(s.export()) });
@@ -108,12 +107,12 @@ async function handle(req: Request): Promise<unknown> {
   switch (req.type) {
     case "status": {
       const s = await current();
-      const status: Status = { hasVault: (await storedVault()) !== null, unlocked: s !== null };
+      const status: Status = { hasVault: s !== null || await hasVault(), unlocked: s !== null };
       if (s) Object.assign(status, { fingerprint: s.fingerprint(), commits: s.commitCount(), rejected: s.rejectedCommits() });
       return status;
     }
     case "create": {
-      if (await storedVault()) throw new Error("A vault already exists");
+      if (await hasVault()) throw new Error("A vault already exists");
       const s = Session.create(req.password, Date.now());
       await persist(s);
       await remember(s);
@@ -175,7 +174,7 @@ async function handle(req: Request): Promise<unknown> {
     case "backup":
       return toB64((await unlocked()).export());
     case "restore": {
-      if (await storedVault()) throw new Error("A vault already exists");
+      if (await hasVault()) throw new Error("A vault already exists");
       const s = Session.unlock(fromB64(req.file), req.password);
       await persist(s);
       await remember(s);
@@ -238,7 +237,7 @@ async function passkey(raw: PasskeyAsk, origin: string, tabId: number): Promise<
   const ask: PasskeyAsk = { kind, challenge, userId, userName, verify: verify === true, credentials };
   const party = await serial(async () => {
     await ready;
-    if (!(await storedVault())) return null;
+    if (!session && !(await hasVault())) return null;
     let rp: string;
     try {
       rp = relyingParty(origin, typeof rpId === "string" ? rpId : undefined);

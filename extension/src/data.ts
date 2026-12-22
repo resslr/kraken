@@ -1,12 +1,10 @@
 import { errorText, h, send } from "./api.js";
+import { fromB64, toB64 } from "./bytes.js";
 import type { ImportReport, PersonaView } from "./messages.js";
 
 export async function readBackup(file: File): Promise<string> {
   if (file.size > 48 * 1024 * 1024) throw new Error("This backup is too large to restore here.");
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
+  return toB64(new Uint8Array(await file.arrayBuffer()));
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -61,7 +59,7 @@ export function dataPage(personas: PersonaView[], refresh: () => Promise<void>):
     }, json, target),
     section("Save a backup", "The backup is encrypted. It opens only with the master password you have today, so keep both.", "Save backup", async () => {
       const file = await send<string>({ type: "backup" });
-      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(file), (c) => c.charCodeAt(0))]));
+      const url = URL.createObjectURL(new Blob([fromB64(file)]));
       h("a", { href: url, download: `kraken-${new Date().toISOString().slice(0, 10)}.kraken` }).click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       return "Backup saved to your downloads.";
