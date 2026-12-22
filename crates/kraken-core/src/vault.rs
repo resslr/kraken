@@ -9,7 +9,7 @@ use crate::identity::{Identity, IdentitySeeds, PublicIdentity};
 use crate::log::{COMMIT_VERSION, CommitBody, CommitId, Envelope, Log, Scope, SignedCommit};
 use crate::model::{AccountOp, Change, Field, Id, Item, PersonaOp, State};
 use crate::passkey::{Assertion, Passkey, Registration};
-use crate::serde_util::{from_cbor, to_cbor};
+use crate::serde_util::{from_cbor, to_cbor, to_secret_cbor};
 use crate::{Error, Result, import, rand};
 
 pub const FORMAT_VERSION: u32 = 1;
@@ -196,7 +196,7 @@ impl Vault {
         let master = kdf::derive(password, &salt, kdf_params)?;
         let account_key = Key32::new(rand::bytes()?);
         let seeds = IdentitySeeds::generate()?;
-        let seed_bytes = Zeroizing::new(to_cbor(&seeds)?);
+        let seed_bytes = to_secret_cbor(&seeds)?;
         let mut vault = Self {
             kdf: kdf_params,
             salt,
@@ -315,7 +315,7 @@ impl Vault {
             return Ok(Vec::new());
         }
         let list: Vec<_> = self.previous_keys.iter().map(|k| serde_bytes::ByteBuf::from(k.as_ref().to_vec())).collect();
-        let bytes = Zeroizing::new(to_cbor(&list)?);
+        let bytes = to_secret_cbor(&list)?;
         let mut list = list;
         list.iter_mut().for_each(|k| k.zeroize());
         aead::seal(&self.account_key, AAD_PREVIOUS_KEYS, &bytes)
@@ -348,7 +348,7 @@ impl Vault {
         self.salt = salt;
         self.kdf = kdf_params;
         if !rotations.is_empty() {
-            self.commit(vec![(Scope::Account, to_cbor(&rotations)?)], now_ms)?;
+            self.commit(vec![(Scope::Account, to_secret_cbor(&rotations)?)], now_ms)?;
         }
         Ok(())
     }
@@ -419,10 +419,9 @@ impl Vault {
         std::iter::once(self.account_key.clone()).chain(self.previous_keys.iter().cloned()).collect()
     }
 
-    fn commit(&mut self, changes: Vec<(Scope, Vec<u8>)>, now_ms: u64) -> Result<()> {
+    fn commit(&mut self, changes: Vec<(Scope, Zeroizing<Vec<u8>>)>, now_ms: u64) -> Result<()> {
         let mut envelopes = Vec::with_capacity(changes.len());
         for (scope, plaintext) in changes {
-            let plaintext = Zeroizing::new(plaintext);
             let key = match &scope {
                 Scope::Account => self.account_key.clone(),
                 Scope::Persona(id) => self.state.personas.get(id).ok_or(Error::UnknownPersona)?.key().clone(),
@@ -447,15 +446,17 @@ impl Vault {
     }
 
     fn account_change(&mut self, op: AccountOp, now_ms: u64) -> Result<()> {
-        let bytes = to_cbor(&vec![op])?;
+        let bytes = to_secret_cbor(&[op])?;
         self.commit(vec![(Scope::Account, bytes)], now_ms)
     }
 
-    fn persona_change(&mut self, persona: &Id, ops: Vec<PersonaOp>, now_ms: u64) -> Result<()> {
+    fn persona_change(&mut self, persona: &Id, mut ops: Vec<PersonaOp>, now_ms: u64) -> Result<()> {
         if ops.is_empty() {
             return Ok(());
         }
-        let bytes = to_cbor(&ops)?;
+        let bytes = to_secret_cbor(&ops);
+        ops.iter_mut().for_each(PersonaOp::wipe);
+        let bytes = bytes?;
         self.commit(vec![(Scope::Persona(persona.clone()), bytes)], now_ms)
     }
 

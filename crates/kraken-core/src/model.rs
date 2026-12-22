@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
@@ -68,6 +68,14 @@ pub enum PersonaOp {
     },
 }
 
+impl PersonaOp {
+    pub(crate) fn wipe(&mut self) {
+        if let PersonaOp::SetField { value, .. } = self {
+            value.zeroize();
+        }
+    }
+}
+
 #[derive(Clone, Serialize)]
 pub struct Change<T> {
     pub value: T,
@@ -89,21 +97,25 @@ pub struct Register<T> {
     pub history: Vec<Change<T>>,
 }
 
-impl<T: Clone + PartialEq> Register<T> {
+impl<T: Clone + PartialEq + Zeroize> Register<T> {
     fn new(value: T, stamp: Stamp) -> Self {
         Self { value, changed_ms: stamp.0, stamp, history: Vec::new() }
     }
 
-    fn set(&mut self, value: T, stamp: Stamp) {
+    fn set(&mut self, mut value: T, stamp: Stamp) {
         if stamp > self.stamp {
             if value != self.value {
                 let old = std::mem::replace(&mut self.value, value);
                 self.record(old, self.changed_ms);
                 self.changed_ms = stamp.0;
+            } else {
+                value.zeroize();
             }
             self.stamp = stamp;
         } else if value != self.value {
             self.record(value, stamp.0);
+        } else {
+            value.zeroize();
         }
     }
 
@@ -111,7 +123,7 @@ impl<T: Clone + PartialEq> Register<T> {
         self.history.push(Change { value, changed_ms: at });
         self.history.sort_by_key(|c| c.changed_ms);
         if self.history.len() > HISTORY_LIMIT {
-            self.history.remove(0);
+            self.history.remove(0).value.zeroize();
         }
     }
 }
@@ -204,10 +216,12 @@ impl State {
             }
             PersonaOp::SetField { item, field, value } => {
                 if let Some(i) = in_scope(&mut self.items, persona, &item) {
-                    i.fields
-                        .entry(field)
-                        .and_modify(|r| r.set(value.clone(), stamp))
-                        .or_insert_with(|| Register::new(value, stamp));
+                    match i.fields.entry(field) {
+                        Entry::Occupied(mut r) => r.get_mut().set(value, stamp),
+                        Entry::Vacant(r) => {
+                            r.insert(Register::new(value, stamp));
+                        }
+                    }
                     i.updated_ms = i.updated_ms.max(at);
                 }
             }
