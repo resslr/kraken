@@ -52,6 +52,11 @@ impl SignedCommit {
         sha256(&[b"kraken/v1/commit-id", &self.body])
     }
 
+    // Rounded up: CBOR adds field names and lengths.
+    pub(crate) fn size(&self) -> usize {
+        self.body.len() + self.signature.ed25519.len() + self.signature.ml_dsa_65.len() + 128
+    }
+
     pub(crate) fn sign(identity: &Identity, body: &CommitBody) -> Result<Self> {
         let body = to_cbor(body)?;
         let signature = identity.signer.sign(SIG_CONTEXT, &body)?;
@@ -113,6 +118,11 @@ impl Log {
     /// New local commits are stamped above this.
     pub fn max_timestamp(&self) -> u64 {
         self.commits.values().map(|(_, b)| b.timestamp_ms).max().unwrap_or(0)
+    }
+
+    /// About how many bytes the commits take in a vault file.
+    pub(crate) fn size(&self) -> usize {
+        self.commits.values().map(|(c, _)| c.size()).sum()
     }
 
     pub fn signed(&self) -> impl Iterator<Item = &SignedCommit> {

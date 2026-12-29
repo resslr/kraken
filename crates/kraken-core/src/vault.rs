@@ -19,7 +19,12 @@ use crate::{
 
 pub const FORMAT_VERSION: u32 = 1;
 pub const MIN_PASSWORD_CHARS: usize = 12;
-pub const MAX_FILE_BYTES: usize = 128 * 1024 * 1024;
+pub const MAX_FILE_BYTES: usize = if cfg!(test) { 4 } else { 128 } * 1024 * 1024;
+// A larger file could be written but never opened again. New content stops earlier,
+// so that a full vault can still delete items and change its password.
+const MAX_LOG_BYTES: usize = MAX_FILE_BYTES - MAX_FILE_BYTES / 128;
+const MAX_CONTENT_BYTES: usize = MAX_FILE_BYTES - MAX_FILE_BYTES / 8;
+const FULL: Error = Error::InvalidInput("the vault is full");
 const AAD_ACCOUNT_KEY: &[u8] = b"kraken/v1/account-key";
 const AAD_IDENTITY: &[u8] = b"kraken/v1/identity-seeds";
 const AAD_PREVIOUS_KEYS: &[u8] = b"kraken/v1/previous-account-keys";
@@ -301,7 +306,7 @@ impl Vault {
         Ok(vault)
     }
 
-    // Unlike merge, sets bad commits aside so one corrupt commit cannot lock the owner out.
+    // Unlike merge, sets bad commits aside so one corrupt commit cannot lock the user out.
     fn load(&mut self, commits: Vec<SignedCommit>, check: Check) {
         let authors = [self.identity.public.clone()];
         let mut parsed = Vec::with_capacity(commits.len());
@@ -416,6 +421,9 @@ impl Vault {
             }
         }
         if added > 0 {
+            if log.size() + self.quarantine.iter().map(SignedCommit::size).sum::<usize>() > MAX_LOG_BYTES {
+                return Err(FULL);
+            }
             self.log = log;
             // A merge can supply the parent a set-aside commit was missing.
             let held = std::mem::take(&mut self.quarantine);
@@ -465,11 +473,18 @@ impl Vault {
             envelopes,
         };
         let signed = SignedCommit::sign(&self.identity, &body)?;
+        if self.commit_bytes() + signed.size() > MAX_LOG_BYTES {
+            return Err(FULL);
+        }
         let id = signed.id();
         self.log.insert(signed, std::slice::from_ref(&self.identity.public))?;
         let keys = self.account_keys();
         apply(&mut self.state, &keys, &id, &body);
         Ok(())
+    }
+
+    fn commit_bytes(&self) -> usize {
+        self.log.size() + self.quarantine.iter().map(SignedCommit::size).sum::<usize>()
     }
 
     fn account_change(&mut self, op: AccountOp, now_ms: u64) -> Result<()> {
@@ -482,8 +497,12 @@ impl Vault {
             return Ok(());
         }
         let bytes = to_secret_cbor(&ops);
+        let adds = !ops.iter().all(|op| matches!(op, PersonaOp::DeleteItem { .. } | PersonaOp::RemovePasskey { .. }));
         ops.iter_mut().for_each(PersonaOp::wipe);
         let bytes = bytes?;
+        if adds && self.commit_bytes() + bytes.len() > MAX_CONTENT_BYTES {
+            return Err(FULL);
+        }
         self.commit(vec![(Scope::Persona(persona.clone()), bytes)], now_ms)
     }
 
@@ -1508,6 +1527,27 @@ mod tests {
         assert_eq!(v.passkeys("github.com", &[])[0].item, item);
         assert!(v.import(Format::Bitwarden, r#"{"encrypted":true}"#, ImportTarget::Folders, 3_000).is_err());
         assert!(v.import(Format::Bitwarden, "name,password", ImportTarget::Folders, 3_000).is_err());
+    }
+
+    #[test]
+    fn a_full_vault_still_opens_deletes_and_changes_its_password() {
+        let mut v = vault();
+        let p = personal(&v);
+        let notes = "n".repeat(64 * 1024);
+        let filler: Vec<_> = (0..10).map(|_| format!(r#"{{"name":"f","notes":"{notes}"}}"#)).collect();
+        let text = format!(r#"{{"items":[{}]}}"#, filler.join(","));
+        let refused = (0..20).find_map(|n| {
+            // A new title each time, so nothing counts as a duplicate.
+            let text = text.replace(r#""name":"f""#, &format!(r#""name":"{n}""#));
+            v.import(Format::Bitwarden, &text, ImportTarget::Persona(&p), 2_000 + n).err()
+        });
+        assert_eq!(refused, Some(FULL));
+        let item = v.items(None, false)[0].id.clone();
+        v.delete_item(&item, 3_000).unwrap();
+        v.change_password(PW, "another long password", KdfParams::MINIMUM, 3_001).unwrap();
+        let file = v.export().unwrap();
+        assert!(file.len() < MAX_FILE_BYTES);
+        assert!(Vault::unlock(&file, "another long password").unwrap().item(&item).unwrap().summary.deleted);
     }
 
     #[test]
