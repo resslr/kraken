@@ -8,6 +8,8 @@ const ready = init({ module_or_path: chrome.runtime.getURL("wasm/kraken_wasm_bg.
 let session: Session | null = null;
 // Bumped by every lock and unlock, so a resume that started before one is discarded.
 let epoch = 0;
+// Counts locks alone. An unlock that was already under way when one came must not win.
+let locks = 0;
 let resuming: Promise<Session | null> | null = null;
 
 const OFFER_MS = 2 * 60_000;
@@ -57,7 +59,11 @@ function close(s: Session | null): void {
   wipeStack();
 }
 
-async function remember(s: Session): Promise<void> {
+async function remember(s: Session, since: number): Promise<void> {
+  if (locks !== since) {
+    close(s);
+    throw new Error("Kraken was locked in the meantime. Unlock it again.");
+  }
   epoch++;
   close(session);
   session = s;
@@ -97,6 +103,7 @@ async function resume(): Promise<Session | null> {
 
 async function lock(): Promise<void> {
   epoch++;
+  locks++;
   forget();
   grant = null;
   const s = session;
@@ -114,14 +121,24 @@ async function unlocked(): Promise<Session> {
   return s;
 }
 
-async function mutate<T>(fn: (s: Session, now: number) => T): Promise<T> {
-  const s = await unlocked();
-  const out = fn(s, Date.now());
-  await persist(s);
-  return out;
+async function change<T>(s: Session, fn: (s: Session, now: number) => T): Promise<T> {
+  try {
+    const out = fn(s, Date.now());
+    await persist(s);
+    return out;
+  } catch (e) {
+    // Memory may now hold a change that was reported as failed, so go back to the stored vault.
+    if (session === s) {
+      session = null;
+      close(s);
+    }
+    throw e;
+  }
 }
 
-async function handle(req: Request): Promise<unknown> {
+const mutate = async <T>(fn: (s: Session, now: number) => T) => change(await unlocked(), fn);
+
+async function handle(req: Request, since: number): Promise<unknown> {
   await ready;
   switch (req.type) {
     case "status": {
@@ -134,13 +151,13 @@ async function handle(req: Request): Promise<unknown> {
       if (await hasVault()) throw new Error("A vault already exists");
       const s = Session.create(req.password, Date.now());
       await persist(s);
-      await remember(s);
+      await remember(s, since);
       return;
     }
     case "unlock": {
       const vault = await storedVault();
       if (!vault) throw new Error("No vault yet");
-      await remember(Session.unlock(vault, req.password));
+      await remember(Session.unlock(vault, req.password), since);
       return;
     }
     case "lock":
@@ -196,7 +213,7 @@ async function handle(req: Request): Promise<unknown> {
       if (await hasVault()) throw new Error("A vault already exists");
       const s = Session.unlock(fromB64(req.file), req.password);
       await persist(s);
-      await remember(s);
+      await remember(s, since);
       return;
     }
     case "mergeBackup":
@@ -376,8 +393,10 @@ chrome.runtime.onMessage.addListener((msg: Request | PageRequest, sender, sendRe
   if (sender.id !== chrome.runtime.id || !url) return false;
   let run: () => Promise<unknown>;
   let start = serial;
+  // Read now, so that a lock is noticed even while this request waits its turn.
+  const since = locks;
   // The full API is for the extension's own pages; a web page's top frame gets handlePage only.
-  if (url.startsWith(chrome.runtime.getURL(""))) run = () => handle(msg as Request);
+  if (url.startsWith(chrome.runtime.getURL(""))) run = () => handle(msg as Request, since);
   else if (isSite(url, sender.origin) && tab?.id !== undefined && sender.frameId === 0) {
     const tabId = tab.id;
     run = () => handlePage(msg as PageRequest, url, tabId);
