@@ -1,3 +1,5 @@
+use std::alloc::{GlobalAlloc, Layout, System};
+
 use kraken_core::Vault;
 use kraken_core::crypto::kdf::KdfParams;
 use kraken_core::generator::{self, PasswordRules};
@@ -6,6 +8,34 @@ use kraken_core::passkey::unb64;
 use kraken_core::vault::{ImportTarget, ItemInput, PasskeyRequest, PasskeyTarget};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
+
+/// Wasm memory outlives a lock, and freed blocks keep their contents. Clearing every block here
+/// covers what no type can wipe: buffers JavaScript frees, growing vectors and parser scratch space.
+struct Wiping;
+
+// SAFETY: every call goes to `System` unchanged. `dealloc` only writes to the block it was given,
+// which nothing else may use any more. `realloc` is the default one: allocate, copy, `dealloc`.
+unsafe impl GlobalAlloc for Wiping {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        unsafe { System.alloc_zeroed(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        unsafe {
+            ptr.write_bytes(0, layout.size());
+            // Keeps the compiler from dropping a write nothing reads.
+            std::hint::black_box(ptr);
+            System.dealloc(ptr, layout);
+        }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Wiping = Wiping;
 
 fn err(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
@@ -195,6 +225,14 @@ impl Session {
     pub fn change_password(&mut self, current: &str, new: &str, now: f64) -> Result<(), JsError> {
         self.vault.change_password(current, new, KdfParams::DEFAULT, ms(now)).map_err(err)
     }
+}
+
+/// Clears what finished calls left on the stack, such as keys passed by value. Call it right after
+/// freeing a session, straight from JavaScript, so that it covers the frames the session used.
+#[wasm_bindgen(js_name = wipeStack)]
+pub fn wipe_stack() {
+    // Half of the 1 MiB stack; the smoke test checks that nothing lies deeper.
+    std::hint::black_box(&mut [0u8; 512 * 1024]);
 }
 
 #[wasm_bindgen(js_name = unpack1pux)]

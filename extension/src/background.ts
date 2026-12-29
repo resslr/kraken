@@ -1,6 +1,6 @@
 import { fromB64, toB64 } from "./bytes.js";
 import * as ceremonies from "./ceremonies.js";
-import init, { Session, generatePassword, relyingParty, sameSite } from "./wasm/kraken_wasm.js";
+import init, { Session, generatePassword, relyingParty, sameSite, wipeStack } from "./wasm/kraken_wasm.js";
 import type { FillReply, FillResult, ImportReport, ItemDetail, ItemSummary, Offer, PageRequest, PasskeyAsk, PasskeyPrompt, PasskeyReply, PasskeyView, PersonaView, Request, Response, Status, TotpCode } from "./messages.js";
 
 const AUTOLOCK_MINUTES = 15;
@@ -49,9 +49,17 @@ function sessionKeys(s: Session): { accountKey: string; verified: string } {
   return { accountKey: toB64(s.accountKey()), verified: verified ? toB64(verified) : "" };
 }
 
+// Wasm memory is not cleared by freeing it. The Rust side wipes the heap, this the stack.
+function close(s: Session | null): void {
+  // A lock may come before the module has loaded, and must still get to remove the stored key.
+  if (!s) return;
+  s.free();
+  wipeStack();
+}
+
 async function remember(s: Session): Promise<void> {
   epoch++;
-  session?.free();
+  close(session);
   session = s;
   await chrome.storage.session.set(sessionKeys(s));
   touch();
@@ -78,7 +86,7 @@ async function resume(): Promise<Session | null> {
     return null;
   }
   if (epoch !== start) {
-    s.free();
+    close(s);
     return null;
   }
   session = s;
@@ -91,8 +99,10 @@ async function lock(): Promise<void> {
   epoch++;
   forget();
   grant = null;
-  session?.free();
+  const s = session;
   session = null;
+  // Whatever happens here, the stored key must go.
+  try { close(s); } catch { /* the module has crashed */ }
   await chrome.storage.session.remove(["accountKey", "verified"]);
   await chrome.alarms.clear("autolock");
 }
