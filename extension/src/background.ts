@@ -23,6 +23,7 @@ let pending: { tabId: number; url: string; username: string; password: string; e
 let grant: { nonce: string; tabId: number; id: string | null; expires: number } | null = null;
 
 // By default content scripts can read local storage, where the encrypted vault is.
+// Chrome before 140 ignored this for local storage, so the manifest requires 140.
 // Firefox has no such switch, so there they can read the encrypted file.
 void chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
 
