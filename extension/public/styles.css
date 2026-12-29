@@ -83,6 +83,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 code { font-family: var(--mono); font-size: 12px; }
 h1 { font-size: 22px; font-weight: 500; letter-spacing: -0.015em; margin: 0; }
+h1:focus { outline: none; }
 
 .wordmark { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; font-size: 17px; letter-spacing: -0.02em; text-transform: lowercase; }
 .wordmark::before { content: ""; flex: none; width: 24px; height: 24px; background: url("icons/icon-48.png") center / contain no-repeat; }

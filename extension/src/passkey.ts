@@ -2,6 +2,12 @@ import { errorText, h, mount, send } from "./api.js";
 import type { PasskeyPrompt, Status } from "./messages.js";
 
 const app = document.getElementById("app")!;
+// A key press or click meant for the page must not approve anything here, so none counts until the
+// window has had focus for a moment, nothing is focused that Enter would press, and held keys are ignored.
+const SETTLE_MS = 500;
+let focused = performance.now();
+window.addEventListener("focus", () => { focused = performance.now(); });
+window.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); }, true);
 const id = new URLSearchParams(location.search).get("id") ?? "";
 // Kept only while this window is open, so unlocking also counts as verification.
 let password = "";
@@ -15,9 +21,10 @@ function form(title: string, action: string, submit: () => Promise<void>, ...con
   const error = h("p", { class: "error", role: "alert" });
   const go = h("button", { class: "btn primary", type: "submit" }, action);
   const other = h("button", { class: "btn quiet", type: "button", onclick: () => void send({ type: "passkeyDecline", id, native: true }).finally(() => window.close()) }, "Use another device");
-  const el = h("form", { class: "body stack prompt" }, h("h1", {}, title), ...content, h("div", { class: "actions" }, go, other), error);
+  const el = h("form", { class: "body stack prompt" }, h("h1", { tabindex: "-1" }, title), ...content, h("div", { class: "actions" }, go, other), error);
   el.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (performance.now() - Math.max(shown, focused) < SETTLE_MS) return;
     go.disabled = true;
     error.textContent = "";
     try {
@@ -28,7 +35,8 @@ function form(title: string, action: string, submit: () => Promise<void>, ...con
     }
   });
   mount(app, bar(), el);
-  (el.querySelector<HTMLElement>("input[type=password]") ?? go).focus();
+  const shown = performance.now();
+  (el.querySelector<HTMLElement>("input[type=password]") ?? el.querySelector("h1")!).focus();
 }
 
 function choices(name: string, options: { value: string; title: string; note: string }[]): HTMLElement {
