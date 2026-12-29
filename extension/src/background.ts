@@ -14,6 +14,10 @@ let resuming: Promise<Session | null> | null = null;
 
 const OFFER_MS = 2 * 60_000;
 const GRANT_MS = 10_000;
+// Only the page's process can say that the user clicked Save. This stops one that lies
+// from pushing a real password out of its history, which holds 32 values.
+const MAX_SAVES = 10;
+let saves = 0;
 // Held in memory only, and dropped on lock.
 let pending: { tabId: number; url: string; username: string; password: string; expires: number } | null = null;
 let grant: { nonce: string; tabId: number; id: string | null; expires: number } | null = null;
@@ -104,6 +108,7 @@ async function resume(): Promise<Session | null> {
 async function lock(): Promise<void> {
   epoch++;
   locks++;
+  saves = 0;
   forget();
   grant = null;
   const s = session;
@@ -308,7 +313,7 @@ const matchLogin = (s: Session, p: { url: string; username: string; password: st
   JSON.parse(s.matchLogin(p.url, p.username, p.password)) as LoginMatch;
 
 // Web pages are untrusted: url and tabId come from Chrome, never from the message.
-// Only a user's own action (a fill or a save) counts as activity for auto-lock.
+// Only a fill, which needs a grant from the popup or the shortcut, counts as activity for auto-lock.
 async function handlePage(req: PageRequest, url: string, tabId: number): Promise<unknown> {
   await ready;
   switch (req.type) {
@@ -342,7 +347,12 @@ async function handlePage(req: PageRequest, url: string, tabId: number): Promise
       const login = pending;
       if (!login || login.tabId !== tabId || !sameSite(login.url, url)) throw new Error("This login is no longer available to save");
       if (!req.accept) return forget();
-      await mutate((s, now) => {
+      if (saves >= MAX_SAVES) throw new Error("Too many logins saved from pages. Lock and unlock Kraken to save more.");
+      const s = await current();
+      if (!s) throw new Error("Vault is locked");
+      saves++;
+      // Not activity for auto-lock, for the same reason.
+      await change(s, (s, now) => {
         const match = matchLogin(s, login);
         if (match.kind === "update") return s.updateItem(match.id, JSON.stringify({ password: login.password }), now);
         if (match.kind === "known") return;

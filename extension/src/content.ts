@@ -34,17 +34,47 @@
     return before.findLast(looksLikeUser) ?? before.at(-1);
   }
 
-  // Page scripts can fill in and submit forms too. Without these two checks a page could
-  // guess logins and learn from the save prompt which ones Kraken holds: a password counts
-  // only as the user entered it, and each click or key press allows one request of a kind.
-  const entered = new WeakMap<HTMLInputElement, string>();
+  // Page scripts can fill in and submit forms too, and would learn from the save prompt which
+  // logins Kraken holds. So each click or key press allows one request of a kind, and a password
+  // counts only if the user typed or pasted all of it, and only once.
   const gesture = { login: false, passkey: false };
-  for (const type of ["pointerdown", "keydown", "click"]) {
-    window.addEventListener(type, (e) => { if (e.isTrusted) gesture.login = gesture.passkey = true; }, true);
-  }
-  window.addEventListener("input", (e) => {
-    if (e.isTrusted && e.target instanceof HTMLInputElement) entered.set(e.target, e.target.value);
+  let armed = false;
+  const arm = (e: Event) => { if (e.isTrusted) gesture.login = gesture.passkey = armed = true; };
+  window.addEventListener("pointerdown", arm, true);
+  window.addEventListener("keydown", (e) => { if (!e.repeat) arm(e); }, true);
+  window.addEventListener("click", (e) => {
+    // The press before a click has armed already. Assistive tools may click without one.
+    if (!armed) arm(e);
+    if (e.isTrusted) armed = false;
   }, true);
+
+  // Text a script inserts with execCommand also causes a trusted input event, but no beforeinput.
+  // A script can also change the field while the user types, so the new value must be the old one
+  // with nothing added except the text this event brought.
+  const entered = new WeakMap<HTMLInputElement, string>();
+  let coming: { field: HTMLInputElement; before: string; text: string } | null = null;
+  window.addEventListener("beforeinput", (e) => {
+    const field = e.target;
+    coming = e.isTrusted && field instanceof HTMLInputElement && field.value === (entered.get(field) ?? "")
+      ? { field, before: field.value, text: e.data ?? "" } : null;
+  }, true);
+  window.addEventListener("input", (e) => {
+    const field = e.target;
+    if (!e.isTrusted || !(field instanceof HTMLInputElement)) return;
+    const from = coming?.field === field ? coming : null;
+    coming = null;
+    if (!field.value || from && follows(from.before, field.value, from.text)) entered.set(field, field.value);
+    else entered.delete(field);
+  }, true);
+
+  function follows(before: string, after: string, text: string): boolean {
+    const most = Math.min(before.length, after.length);
+    let start = 0;
+    while (start < most && before[start] === after[start]) start++;
+    let end = 0;
+    while (end < most - start && before.at(-1 - end) === after.at(-1 - end)) end++;
+    return text.includes(after.slice(start, after.length - end));
+  }
 
   // Sites that ask for the username first show the password on a later step.
   let lastUsername = "";
@@ -65,13 +95,14 @@
     const password = chosen(passwords(scope));
     if (!password || !gesture.login || entered.get(password) !== password.value) return;
     gesture.login = false;
+    entered.delete(password);
     submitted = password;
     void ask({ type: "captured", username: usernameFor(password)?.value || lastUsername, password: password.value })
       .catch(() => undefined);
   }
 
   document.addEventListener("submit", (e) => {
-    if (e.target instanceof HTMLFormElement) capture(e.target);
+    if (e.isTrusted && e.target instanceof HTMLFormElement) capture(e.target);
   }, true);
   document.addEventListener("click", (e) => {
     const button = e.isTrusted && e.target instanceof Element && e.target.closest('button, input[type="submit"], [role="button"]');
@@ -142,8 +173,6 @@
     ask<PasskeyReply>({ type: "passkey", ask: request })
       .catch((): PasskeyReply => ({ native: true }))
       .then((reply) => {
-        // Handed back to the browser, so the page may still ask for something else.
-        if ("native" in reply) gesture.passkey = true;
         window.removeEventListener("pagehide", cancel);
         port.postMessage(reply);
       });
@@ -153,21 +182,22 @@
     :host { color-scheme: light dark; }
     .card {
       --panel: #f9f8f6; --line: #c2bfb8; --text: #1d1c1a; --text-2: #67645e; --field: #fff; --hover: #ebe9e5; --focus: #1d1c1a; --error: #b3232d;
-      box-sizing: border-box; width: 320px; padding: 16px; border: 1px solid var(--line); border-radius: 6px;
+      /* One size for every prompt: the page can measure it, and would learn what is saved. */
+      box-sizing: border-box; width: 320px; height: 204px; overflow: auto; display: flex; flex-direction: column; padding: 16px; border: 1px solid var(--line); border-radius: 6px;
       background: var(--panel); color: var(--text); font: 14px/1.4 system-ui, sans-serif;
       box-shadow: 0 10px 28px -10px rgba(29, 28, 26, 0.3), 0 2px 5px rgba(29, 28, 26, 0.08);
     }
-    p { margin: 0; overflow-wrap: anywhere; }
+    p { flex: none; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .title { font-weight: 600; font-size: 15px; }
     .sub { margin-top: 2px; font-size: 13px; color: var(--text-2); }
     label { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; color: var(--text-2); }
     select { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; }
-    .actions { display: flex; gap: 8px; margin-top: 14px; }
+    .actions { display: flex; gap: 8px; margin-top: auto; padding-top: 14px; }
     button { min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
     button.primary { border-color: #8f1a23; background: #b3232d; color: #fff; }
     button:disabled { opacity: 0.6; cursor: progress; }
     :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-    .error { margin-top: 10px; font-size: 13px; color: var(--error); }
+    .error { margin-top: 10px; font-size: 13px; color: var(--error); white-space: normal; }
     .error:empty { display: none; }
     @media (hover: hover) and (pointer: fine) { button:hover { background: var(--hover); } button.primary:hover { background: #a01f28; } }
     @media (prefers-color-scheme: dark) {
