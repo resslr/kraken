@@ -4,8 +4,8 @@ import type { TotpCode } from "./messages.js";
 type Wasm = typeof import("./wasm/kraken_wasm.js");
 let loading: Promise<Wasm> | null = null;
 
-// The page's own copy of the module: images from the web are never decoded beside the unlocked vault.
-function wasm(): Promise<Wasm> {
+// The page's own copy of the module: images and archives are never decoded beside the unlocked vault.
+export function wasm(): Promise<Wasm> {
   return loading ??= import("./wasm/kraken_wasm.js").then(async (m) => {
     await m.default({ module_or_path: chrome.runtime.getURL("wasm/kraken_wasm_bg.wasm") });
     return m;

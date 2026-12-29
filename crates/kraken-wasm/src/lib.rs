@@ -1,6 +1,7 @@
 use kraken_core::Vault;
 use kraken_core::crypto::kdf::KdfParams;
 use kraken_core::generator::{self, PasswordRules};
+use kraken_core::import::Format;
 use kraken_core::passkey::unb64;
 use kraken_core::vault::{ImportTarget, ItemInput, PasskeyRequest, PasskeyTarget};
 use serde::{Deserialize, Serialize};
@@ -120,11 +121,11 @@ impl Session {
         self.vault.merge_backup(backup, password).map_err(err)
     }
 
-    /// Without a persona, each Bitwarden folder becomes one.
-    #[wasm_bindgen(js_name = importBitwarden)]
-    pub fn import_bitwarden(&mut self, text: &str, persona: Option<String>, now: f64) -> Result<String, JsError> {
+    /// Without a persona, each folder or vault in the export becomes one.
+    pub fn import(&mut self, format: &str, text: &str, persona: Option<String>, now: f64) -> Result<String, JsError> {
         let target = persona.as_deref().map_or(ImportTarget::Folders, ImportTarget::Persona);
-        json(&self.vault.import_bitwarden(text, target, ms(now)).map_err(err)?)
+        let format: Format = format.parse().map_err(err)?;
+        json(&self.vault.import(format, text, target, ms(now)).map_err(err)?)
     }
 
     pub fn passkeys(&self, rp_id: &str, allowed: Vec<String>) -> Result<String, JsError> {
@@ -194,6 +195,11 @@ impl Session {
     pub fn change_password(&mut self, current: &str, new: &str, now: f64) -> Result<(), JsError> {
         self.vault.change_password(current, new, KdfParams::DEFAULT, ms(now)).map_err(err)
     }
+}
+
+#[wasm_bindgen(js_name = unpack1pux)]
+pub fn unpack_1pux(file: &[u8]) -> Result<String, JsError> {
+    kraken_core::import::unpack_1pux(file).map(|text| text.to_string()).map_err(err)
 }
 
 #[wasm_bindgen(js_name = relyingParty)]

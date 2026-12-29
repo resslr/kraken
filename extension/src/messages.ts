@@ -16,6 +16,8 @@ export interface PasskeyView { item: string; credential_id: string; rp_id: strin
 
 export interface TotpCode { code: string; period: number; expires_ms: number }
 
+export type ImportFormat = "bitwarden" | "1password" | "csv";
+
 export interface ImportReport { added: number; duplicates: number; passkeys: number; skipped_passkeys: number; failed: string[] }
 
 export interface ItemDetail extends ItemSummary {
@@ -65,7 +67,7 @@ export type Request =
   | { type: "backup" }
   | { type: "restore"; file: string; password: string }
   | { type: "mergeBackup"; file: string; password: string }
-  | { type: "import"; text: string; persona?: string }
+  | { type: "import"; format: ImportFormat; text: string; persona?: string }
   | { type: "removePasskey"; item: string; credential: string }
   | { type: "passkeyPrompt"; id: string }
   | { type: "passkeyApprove"; id: string; password?: string; item?: string; credential?: string; persona?: string }

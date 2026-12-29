@@ -192,7 +192,7 @@ async function handle(req: Request): Promise<unknown> {
     case "mergeBackup":
       return mutate((s) => s.mergeBackup(fromB64(req.file), req.password));
     case "import":
-      return JSON.parse(await mutate((s, now) => s.importBitwarden(req.text, req.persona, now))) as ImportReport;
+      return JSON.parse(await mutate((s, now) => s.import(req.format, req.text, req.persona, now))) as ImportReport;
     case "removePasskey":
       return mutate((s, now) => s.removePasskey(req.item, req.credential, now));
     case "passkeyPrompt": {

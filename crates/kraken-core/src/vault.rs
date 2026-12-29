@@ -11,7 +11,11 @@ use crate::log::{COMMIT_VERSION, Check, CommitBody, CommitId, Envelope, Log, Sco
 use crate::model::{AccountOp, Change, Field, Id, Item, PersonaOp, State};
 use crate::passkey::{Assertion, Passkey, Registration};
 use crate::serde_util::{from_cbor, to_cbor, to_secret_cbor};
-use crate::{Error, Result, import, rand};
+use crate::{
+    Error, Result,
+    import::{self, Format},
+    rand,
+};
 
 pub const FORMAT_VERSION: u32 = 1;
 pub const MIN_PASSWORD_CHARS: usize = 12;
@@ -37,7 +41,7 @@ struct VaultFile {
     commits: Vec<SignedCommit>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, Zeroize)]
 pub struct ItemInput {
     pub title: Option<String>,
     pub username: Option<String>,
@@ -104,7 +108,7 @@ pub struct PasskeyRequest<'a> {
 
 pub enum ImportTarget<'a> {
     Persona(&'a str),
-    // One persona per Bitwarden folder; items without one go to the first persona.
+    // One persona per folder or vault in the export; items without one go to the first persona.
     Folders,
 }
 
@@ -718,8 +722,8 @@ impl Vault {
         self.persona_change(&persona, vec![op], now_ms)
     }
 
-    pub fn import_bitwarden(&mut self, text: &str, target: ImportTarget, now_ms: u64) -> Result<ImportReport> {
-        let items = import::bitwarden(text)?;
+    pub fn import(&mut self, format: Format, text: &str, target: ImportTarget, now_ms: u64) -> Result<ImportReport> {
+        let items = import::read(format, text)?;
         let fallback = match target {
             ImportTarget::Persona(id) => id.to_string(),
             ImportTarget::Folders => self.personas().first().ok_or(Error::UnknownPersona)?.id.clone(),
@@ -729,29 +733,30 @@ impl Vault {
         }
         let mut report = ImportReport::default();
         let mut changes: std::collections::BTreeMap<Id, Vec<PersonaOp>> = Default::default();
-        for entry in items {
-            let title = entry.input.title.clone().unwrap_or_default();
-            let id = rand::id()?;
-            let mut ops = vec![PersonaOp::CreateItem { id: id.clone() }];
-            match self.diff(None, &id, &entry.input) {
-                Ok(fields) => ops.extend(fields),
-                Err(_) => {
-                    report.failed.push(title);
-                    continue;
-                }
-            }
+        for mut entry in items {
             if let Some((held, persona)) = self.held(&entry).map(|i| (i.id.clone(), i.persona.clone())) {
                 report.duplicates += 1;
                 report.skipped_passkeys += entry.skipped_passkeys;
                 // The login is here, but the export may hold passkeys added to it since.
-                let missing: Vec<_> =
-                    entry.passkeys.into_iter().filter(|p| !self.has_passkey(&p.credential_id)).collect();
+                let missing: Vec<_> = std::mem::take(&mut entry.passkeys)
+                    .into_iter()
+                    .filter(|p| !self.has_passkey(&p.credential_id))
+                    .collect();
                 if !missing.is_empty() {
                     report.passkeys += missing.len();
                     let add = missing.into_iter().map(|passkey| PersonaOp::AddPasskey { item: held.clone(), passkey });
                     changes.entry(persona).or_default().extend(add);
                 }
                 continue;
+            }
+            let id = rand::id()?;
+            let mut ops = vec![PersonaOp::CreateItem { id: id.clone() }];
+            match self.diff(None, &id, &entry.input) {
+                Ok(fields) => ops.extend(fields),
+                Err(_) => {
+                    report.failed.push(entry.input.title.clone().unwrap_or_default());
+                    continue;
+                }
             }
             // Written after the current password with the same stamp, so they land in its history.
             if entry.input.password.as_ref().is_some_and(|p| !p.is_empty()) {
@@ -766,7 +771,11 @@ impl Vault {
             report.added += 1;
             report.passkeys += entry.passkeys.len();
             report.skipped_passkeys += entry.skipped_passkeys;
-            ops.extend(entry.passkeys.into_iter().map(|passkey| PersonaOp::AddPasskey { item: id.clone(), passkey }));
+            ops.extend(
+                std::mem::take(&mut entry.passkeys)
+                    .into_iter()
+                    .map(|passkey| PersonaOp::AddPasskey { item: id.clone(), passkey }),
+            );
             let folder = entry.folder.as_deref().map(str::trim).filter(|f| check_name(f).is_ok());
             let persona = match (&target, folder) {
                 (ImportTarget::Folders, Some(name)) => {
@@ -1464,7 +1473,7 @@ mod tests {
         let key = p256::SecretKey::from_slice(&[7; 32]).unwrap().to_pkcs8_der().unwrap();
         let text = EXPORT.replace("KEY", &crate::passkey::b64(key.as_bytes()));
         let mut v = vault();
-        let r = v.import_bitwarden(&text, ImportTarget::Folders, 2_000).unwrap();
+        let r = v.import(Format::Bitwarden, &text, ImportTarget::Folders, 2_000).unwrap();
         assert_eq!((r.added, r.duplicates, r.passkeys, r.skipped_passkeys, r.failed.len()), (3, 0, 1, 1, 0));
         assert_eq!(
             v.personas().iter().map(|p| (p.name.as_str(), p.item_count)).collect::<Vec<_>>(),
@@ -1488,17 +1497,17 @@ mod tests {
         let auth = v2.use_passkey(&req, &pk.item, &id, 1_800_000_000_000).unwrap().authenticator_data;
         assert_eq!(crate::passkey::unb64(&auth).unwrap()[33..37], 1_800_000_000u32.to_be_bytes());
 
-        let again = v.import_bitwarden(&text, ImportTarget::Folders, 3_000).unwrap();
+        let again = v.import(Format::Bitwarden, &text, ImportTarget::Folders, 3_000).unwrap();
         assert_eq!((again.added, again.duplicates), (0, 3));
 
         // A passkey added in Bitwarden after the first import still comes across.
         let (item, credential) = github_passkey(&v);
         v.remove_passkey(&item, &credential, 3_001).unwrap();
-        let late = v.import_bitwarden(&text, ImportTarget::Folders, 3_002).unwrap();
+        let late = v.import(Format::Bitwarden, &text, ImportTarget::Folders, 3_002).unwrap();
         assert_eq!((late.added, late.duplicates, late.passkeys, late.skipped_passkeys), (0, 3, 1, 1));
         assert_eq!(v.passkeys("github.com", &[])[0].item, item);
-        assert!(v.import_bitwarden(r#"{"encrypted":true}"#, ImportTarget::Folders, 3_000).is_err());
-        assert!(v.import_bitwarden("name,password", ImportTarget::Folders, 3_000).is_err());
+        assert!(v.import(Format::Bitwarden, r#"{"encrypted":true}"#, ImportTarget::Folders, 3_000).is_err());
+        assert!(v.import(Format::Bitwarden, "name,password", ImportTarget::Folders, 3_000).is_err());
     }
 
     #[test]

@@ -1,20 +1,13 @@
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
+use super::Imported;
 use crate::passkey::{self, Passkey};
 use crate::vault::ItemInput;
 use crate::{Error, Result};
 
 const MATCH_REGEX: u8 = 4;
 const MATCH_NEVER: u8 = 5;
-
-pub(crate) struct Imported {
-    pub input: ItemInput,
-    pub folder: Option<String>,
-    pub old_passwords: Vec<String>,
-    pub passkeys: Vec<Passkey>,
-    pub skipped_passkeys: usize,
-}
 
 #[derive(Deserialize)]
 struct Export {
@@ -131,7 +124,7 @@ fn label(key: &str) -> String {
 }
 
 /// Reads an unencrypted Bitwarden JSON export. Whatever Kraken has no field for goes into the notes.
-pub(crate) fn bitwarden(text: &str) -> Result<Vec<Imported>> {
+pub(super) fn read(text: &str) -> Result<Vec<Imported>> {
     let export: Export =
         serde_json::from_str(text).map_err(|_| Error::InvalidInput("this is not a Bitwarden JSON export"))?;
     if export.encrypted {
@@ -142,7 +135,7 @@ pub(crate) fn bitwarden(text: &str) -> Result<Vec<Imported>> {
         found.and_then(|f| f.name.clone())
     };
     let convert = |c: Cipher| {
-        let mut notes: Vec<String> = c.notes.into_iter().filter(|n| !n.is_empty()).collect();
+        let mut notes = Zeroizing::new(Vec::from_iter(c.notes.filter(|n| !n.is_empty())));
         for (key, value) in [c.card, c.identity, c.ssh_key].into_iter().flatten().flatten() {
             if let Some(v) = value.as_str().filter(|v| !v.is_empty()) {
                 notes.push(format!("{}: {v}", label(&key)));

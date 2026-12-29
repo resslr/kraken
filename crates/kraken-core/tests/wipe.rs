@@ -3,7 +3,12 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 
-use kraken_core::{Vault, crypto::kdf::KdfParams, vault::ItemInput};
+use kraken_core::{
+    Vault,
+    crypto::kdf::KdfParams,
+    import::Format,
+    vault::{ImportTarget, ItemInput},
+};
 
 const MARK: &str = "MARKER-password-0123456789-abcde";
 static WATCHING: AtomicBool = AtomicBool::new(false);
@@ -64,4 +69,24 @@ fn saving_reading_and_dropping_a_password_leaves_no_freed_copy() {
     assert_eq!(n, 0, "unlock and drop");
     let (_, n) = leaks(|| drop(v.item(&id).unwrap()));
     assert_eq!(n, 0, "read");
+
+    let exports = [
+        (
+            Format::Bitwarden,
+            r#"{"items":[{"name":"b","login":{"password":"MARK"},"passwordHistory":[{"password":"MARK2"}]}]}"#,
+        ),
+        (Format::Csv, "title,password\nc,MARK\nd,\"\"\"MARK\"\"\"\n"),
+        (
+            Format::OnePassword,
+            r#"{"accounts":[{"vaults":[{"items":[{"overview":{"title":"o"},"details":{
+                "loginFields":[{"designation":"password","value":"MARK"}],"passwordHistory":[{"value":"MARK2"}]}}]}]}]}"#,
+        ),
+    ];
+    for (format, text) in exports {
+        let text = text.replace("MARK", MARK);
+        for round in ["first", "repeated"] {
+            let (_, n) = leaks(|| v.import(format, &text, ImportTarget::Folders, 5).unwrap());
+            assert_eq!(n, 0, "{round} import, {format:?}");
+        }
+    }
 }

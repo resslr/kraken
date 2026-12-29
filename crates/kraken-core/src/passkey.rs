@@ -102,6 +102,14 @@ impl Passkey {
         pkcs8: &[u8],
         counter: u32,
     ) -> Result<Self> {
+        // The limits WebAuthn sets, and the ones used for passkeys made here.
+        let fits = (1..=1023).contains(&credential_id.len())
+            && user_id.len() <= 64
+            && rp_id.len() <= 253
+            && user_name.len() <= 1024;
+        if !fits {
+            return Err(Error::InvalidInput("passkey fields are too long"));
+        }
         let secret = p256::SecretKey::from_pkcs8_der(pkcs8).map_err(|_| Error::Crypto)?;
         let bytes = Zeroizing::new(<[u8; 32]>::from(secret.to_bytes()));
         Ok(Self {

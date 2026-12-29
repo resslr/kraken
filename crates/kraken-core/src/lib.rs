@@ -2,7 +2,7 @@ pub mod crypto;
 mod error;
 pub mod generator;
 pub mod identity;
-mod import;
+pub mod import;
 pub mod log;
 pub mod model;
 pub mod passkey;
