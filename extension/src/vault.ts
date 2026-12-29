@@ -213,14 +213,14 @@ function paintMain({ status, personas, items, detail: current }: MainData): void
 
   const detail = h("section", { class: "detail", "aria-label": "Item" });
   if (view.data) {
-    detail.append(dataPage(personas, async () => {
+    const page = dataPage(personas, async () => {
       const fresh = await loadMain();
       if (!view.data) return;
       // Keeps this page, with its result message, and updates everything around it.
-      const page = detail.firstElementChild!;
       paintMain(fresh);
       app.querySelector(".detail")?.replaceChildren(page);
-    }));
+    });
+    detail.append(page);
   } else if (view.item === "new") {
     const persona = view.persona ?? personas[0]?.id;
     if (persona) detail.append(editor(personas, persona, null, go));
